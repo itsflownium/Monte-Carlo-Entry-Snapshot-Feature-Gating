@@ -2,6 +2,9 @@
 # Resume the full run after the (preemptible) GPU machine restarts: every step is skipped if its output
 # already exists, so only interrupted / not-yet-run work is redone. Timing-sensitive steps run alone.
 cd ~/MCFG; export PATH=$HOME/.local/bin:$PATH; mkdir -p results logs exports
+# single instance: if another copy (e.g. started by a second agent) already holds the lock, exit
+exec 9>logs/resume.lock
+flock -n 9 || { echo "$(date +%H:%M:%S) resume_queue already running; not starting a second copy" >> logs/queue.log; exit 0; }
 C=src/mcfg/calibrations
 step() { echo "$(date +%H:%M:%S) $*" >> logs/queue.log; }
 done_log() { [ -f "$1" ] && grep -q "$2" "$1"; }
