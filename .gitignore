@@ -11,3 +11,4 @@ calib_out/
 *.egg-info/
 .claude/
 SESSION_1_TRANSCRIPT.md
+HANDOFF.md
