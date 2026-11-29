@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Inkling 2 Mini through the wrapper. Its auto-mode / benchmark timing must run alone on the GPU,
 # so this starts after every other queue (and the first report) has finished.
-cd ~/MCFG; export PATH=$HOME/.local/bin:$PATH; mkdir -p results logs
+cd ~/ash; export PATH=$HOME/.local/bin:$PATH; mkdir -p results logs
 until [ -f logs/all.done ]; do sleep 30; done
 M=thinkingmachines/Inkling-2-Mini
 step() { echo "$(date +%H:%M:%S) $*" >> logs/queue.log; }

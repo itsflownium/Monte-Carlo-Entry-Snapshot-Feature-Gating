@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Sync the local project to the GPU machine and run a command there.
 #   scripts/remote.sh sync                 # just sync
-#   scripts/remote.sh run <cmd...>         # sync, then run <cmd> in ~/MCFG on the GPU machine
+#   scripts/remote.sh run <cmd...>         # sync, then run <cmd> in ~/ash on the GPU machine
 #   scripts/remote.sh pull <remote-path>   # copy results back (into ./results by default)
 set -euo pipefail
-HOST="${ASH_HOST:-mcfg-gpu}"
-REMOTE_DIR="${ASH_REMOTE_DIR:-ASH}"
+HOST="${ASH_HOST:-ash-gpu}"
+REMOTE_DIR="${ASH_REMOTE_DIR:-ash}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 
 sync() {

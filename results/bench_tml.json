@@ -1,1 +1,1 @@
-{"model": "thinkingmachines/TML-d24-varloop-research", "passes": 3, "hf_ms_per_token": 252.6308342083515, "mcfg_off_ms_per_token": 31.862961874973433, "overhead": -0.8738754041056794}
+{"model": "thinkingmachines/TML-d24-varloop-research", "passes": 3, "hf_ms_per_token": 252.6308342083515, "ash_off_ms_per_token": 31.862961874973433, "overhead": -0.8738754041056794}

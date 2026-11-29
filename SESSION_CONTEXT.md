@@ -1,9 +1,9 @@
-# Session 1 Context & Design History (MCFG)
+# Session 1 Context & Design History (ASH)
 
-This file captures the context, design discussions, hypotheses, and open questions carried over from the initial planning session for **MCFG** (Monte Carlo Entry-Snapshot Feature Gating for Looped Transformers). See `PLAN.md` for the full implementation blueprint.
+This file captures the context, design discussions, hypotheses, and open questions carried over from the initial planning session for **ASH** (Activation Snapshot Halting for Looped Transformers). See `PLAN.md` for the full implementation blueprint.
 
 ## Overview
-- **Goal:** Design and evaluate **MCFG**, a training-free adaptive-depth gate for looped transformers.
+- **Goal:** Design and evaluate **ASH**, a training-free adaptive-depth gate for looped transformers.
 - **Primary target:** `thinkingmachines/TML-d24-varloop-research`, with planned transfer and comparison across `ByteDance/Ouro-1.4B-Thinking` / `Ouro-2.6B-Thinking` and `tomg-group-umd/huginn-0125`.
 - **Scope:** General-purpose adaptive compute across both reasoning workloads (CoT, multi-hop logic, agentic coding) and ordinary non-reasoning text/code.
 
@@ -63,5 +63,5 @@ This file captures the context, design discussions, hypotheses, and open questio
 - **Code status:** No code has been written yet.
 - **Open empirical questions:**
   1. Does per-pass KV/conv cache carry-forward preserve output quality when decode tokens halt early?
-  2. Does MCFG deliver real wall-clock latency and FLOP wins over simpler baselines across reasoning and non-reasoning tasks?
+  2. Does ASH deliver real wall-clock latency and FLOP wins over simpler baselines across reasoning and non-reasoning tasks?
 - **Pre-implementation check:** Verify the exact `TML-d24-varloop-research` (and Ouro / Huginn) model architecture, activation functions, per-pass cache structure, and pass-count behavior from the actual model code/checkpoints.

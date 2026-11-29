@@ -1,1 +1,1 @@
-{"model": "tomg-group-umd/huginn-0125", "passes": 32, "hf_ms_per_token": 116.91970666674933, "mcfg_off_ms_per_token": 99.17089316665322, "overhead": -0.15180343849719635}
+{"model": "tomg-group-umd/huginn-0125", "passes": 32, "hf_ms_per_token": 116.91970666674933, "ash_off_ms_per_token": 99.17089316665322, "overhead": -0.15180343849719635}

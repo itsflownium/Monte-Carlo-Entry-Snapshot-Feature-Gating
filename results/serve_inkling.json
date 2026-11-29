@@ -7,7 +7,7 @@
    "prompt_tokens": 5,
    "completion_tokens": 24,
    "total_tokens": 29,
-   "mcfg": {
+   "ash": {
     "mode": "off",
     "avg_passes": 3.0,
     "flops_ratio_vs_max_depth": 1.0,
@@ -25,7 +25,7 @@
    "prompt_tokens": 20,
    "completion_tokens": 32,
    "total_tokens": 52,
-   "mcfg": {
+   "ash": {
     "mode": "off",
     "avg_passes": 3.0,
     "flops_ratio_vs_max_depth": 1.0,
@@ -47,7 +47,7 @@
    {
     "id": "thinkingmachines/Inkling-2-Mini",
     "object": "model",
-    "owned_by": "mcfg"
+    "owned_by": "ash"
    }
   ]
  },
@@ -57,7 +57,7 @@
   "passes_sum": 216.0,
   "avg_passes": 3.0,
   "config": {
-   "mode": "mcfg",
+   "mode": "ash",
    "score": "auto",
    "activation_kind": "auto",
    "alpha": 0.5,

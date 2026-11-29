@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-cd ~/MCFG; export PATH=$HOME/.local/bin:$PATH; mkdir -p results logs exports
+cd ~/ash; export PATH=$HOME/.local/bin:$PATH; mkdir -p results logs exports
 until [ -f logs/phase12.done ]; do sleep 20; done
 echo "$(date +%H:%M:%S) phase 3 checks" >> logs/queue.log
 ( . envs/legacy/bin/activate

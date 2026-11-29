@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Phase 1 finish (timing-sensitive steps run alone) -> Phase 2 real-model serve check -> Phase 4 experiments.
-cd ~/MCFG; export PATH=$HOME/.local/bin:$PATH; mkdir -p results logs
+cd ~/ash; export PATH=$HOME/.local/bin:$PATH; mkdir -p results logs
 C=src/ash/calibrations
 step() { echo "$(date +%H:%M:%S) $*" >> logs/queue.log; }
 step "TML calibration"

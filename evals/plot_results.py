@@ -51,7 +51,7 @@ if models:
         res = (cals.get(m, {}).get("info", {}).get("automode") or {}).get("results", [])
         gated = [r for r in res if r["mode"] != "off" and r["ms_per_token"].get("1")]
         best = min(gated, key=lambda r: r["ms_per_token"]["1"]) if gated else None
-        vals = [b.get("hf_ms_per_token"), b.get("ash_off_ms_per_token", b.get("mcfg_off_ms_per_token")), best["ms_per_token"]["1"] if best else None]
+        vals = [b.get("hf_ms_per_token"), b.get("ash_off_ms_per_token"), best["ms_per_token"]["1"] if best else None]
         for j, v in enumerate(vals):
             if v:
                 ax.barh(i + (j - 1) * 0.26, v, height=0.24, color=S[j], label=names[j] if i == 0 else None)

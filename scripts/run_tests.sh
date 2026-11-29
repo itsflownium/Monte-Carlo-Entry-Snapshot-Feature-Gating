@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run the test suites (toy in core env, real models in their envs) and write results/tests.json.
-cd ~/MCFG; export PATH=$HOME/.local/bin:$PATH; mkdir -p results
+cd ~/ash; export PATH=$HOME/.local/bin:$PATH; mkdir -p results
 run() { ( . envs/$1/bin/activate; shift; python -m pytest -q "$@" 2>&1 | tail -1 ); }
 a=$(run core tests/ --ignore=tests/test_real_models.py --ignore=tests/test_real_tml.py)
 b=$(run legacy tests/test_real_models.py)

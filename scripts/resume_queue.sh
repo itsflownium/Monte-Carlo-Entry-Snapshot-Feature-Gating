@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Resume the full run after the (preemptible) GPU machine restarts: every step is skipped if its output
 # already exists, so only interrupted / not-yet-run work is redone. Timing-sensitive steps run alone.
-cd ~/MCFG; export PATH=$HOME/.local/bin:$PATH; mkdir -p results logs exports
+cd ~/ash; export PATH=$HOME/.local/bin:$PATH; mkdir -p results logs exports
 # single instance: if another copy (e.g. started by a second agent) already holds the lock, exit
 exec 9>logs/resume.lock
 flock -n 9 || { echo "$(date +%H:%M:%S) resume_queue already running; not starting a second copy" >> logs/queue.log; exit 0; }
@@ -19,8 +19,8 @@ done_log logs/am_huginn.log "auto mode choice" || legacy python scripts/rerun_au
 done_log logs/am_ouro26.log "auto mode choice" || legacy python scripts/rerun_automode.py ByteDance/Ouro-2.6B-Thinking $C/Ouro-2.6B-Thinking.json > logs/am_ouro26.log 2>&1
 # ---- Phase 1: benchmarks (timing: alone)
 bench() {  # env model passes tokens out only
-  f=$5; key=$([ "$6" = hf ] && echo hf_ms_per_token || echo "ash_off_ms_per_token|mcfg_off_ms_per_token")
-  if ! ( [ -f "$f" ] && grep -qE "$key" "$f" ); then
+  f=$5; key=$([ "$6" = hf ] && echo hf_ms_per_token || echo ash_off_ms_per_token)
+  if ! ( [ -f "$f" ] && grep -q "$key" "$f" ); then
     ( . envs/$1/bin/activate; python benchmarks/bench_overhead.py $2 --passes $3 --tokens $4 --only $6 --out $f > /dev/null 2>&1 )
   fi
 }

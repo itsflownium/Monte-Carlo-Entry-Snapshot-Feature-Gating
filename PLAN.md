@@ -1,8 +1,8 @@
-# Monte Carlo Entry-Snapshot Feature Gating (MCFG) for Looped Transformers
+# Activation Snapshot Halting (ASH) for Looped Transformers
 
-Build MCFG in this repository — a training-free, activation-aware defensive importance-sampled entry-snapshot gate and evaluation suite across TML-d24-varloop-research, Ouro-Thinking, and Huginn-0125.
+Build ASH in this repository — a training-free, activation-aware defensive importance-sampled entry-snapshot gate and evaluation suite across TML-d24-varloop-research, Ouro-Thinking, and Huginn-0125.
 
-## 1. The Full Idea: Defensive Importance-Sampled Entry-Snapshot Gating (MCFG)
+## 1. The Full Idea: Defensive Importance-Sampled Entry-Snapshot Gating (ASH)
 
 ### Core Concept
 Before paying for an extra recurrent pass `p + 1` through a looped transformer's shared core (up to a per-token budget cap `T_max`), execute a cheap, **reusable entry snapshot** of pass `p + 1` on a **defensive importance-sampled contiguous subset of units `S`**, fused with zero-cost deep-layer telemetry from pass `p`, to estimate whether pass `p + 1` activates meaningful new features:
@@ -52,7 +52,7 @@ In deep looped cores (`L = 12` in `varloop`, `L = 24` in `Ouro`, `L = 4` in `Hug
 3. **2-stage cascaded snapshot (general across all looped models):** Clear halt (`< tau_low`) and clear proceed (`> tau_high`) decide at the entry layer (~8% cost); uncertain tokens check a second reusable snapshot at mid-core (`L // 2`).
    - **Honest cost accounting:** reaching mid-core means running the full layers `0..L//2-1` of pass `p+1` (~50% of a pass), so an escalate-then-halt token wastes ~50%, not ~8%. FLOPs telemetry records the actual cost per decision path (`halt@entry`, `proceed@entry`, `halt@mid`, `proceed@mid`).
    - **Cost-aware calibration of the uncertain band:** `tau_low` / `tau_high` are chosen jointly to minimize expected cost `= P(escalate) * P(halt@mid | escalate) * 0.5 + snapshot cost` subject to the preset's false-halt recall target. If escalation doesn't pay for itself on the calibration set, the band collapses (`tau_low = tau_high`) and the model runs 1-stage — reported in the calibration output.
-4. **Prefill vs. decode gating mode (`gate_prefill=False` default):** Because intermediate reasoning results in `varloop` often form on prompt tokens first (and prefill is already parallel GEMM-bound), default to fixed-depth prefill and per-token MCFG during **decode**, with `gate_prefill=True` available as an explicit ablation.
+4. **Prefill vs. decode gating mode (`gate_prefill=False` default):** Because intermediate reasoning results in `varloop` often form on prompt tokens first (and prefill is already parallel GEMM-bound), default to fixed-depth prefill and per-token ASH during **decode**, with `gate_prefill=True` available as an explicit ablation.
 5. **Minimum-depth / patience guard (`min_passes` / patience):** Prevents premature halting on multi-step computations where pass 1 sets up intermediate routing before new features fire on pass 2. (Extended for deep unrolls in Fix I.)
 
 #### Fix C — Per-Pass KV & Conv-State Holes (`TML-d24-varloop-research`)
@@ -73,7 +73,7 @@ Driving layers one at a time from Python and reading a decision back every pass 
 1. **Decisions stay on the GPU:** novelty, threshold comparison, and the halt mask are computed as GPU tensors; the halted-token KV carry-forward and active-token compaction are applied with masked/indexed GPU ops. The host reads back **at most one small flag per pass** ("any token still active?"), never per-token scores; telemetry is accumulated on-GPU and copied once at the end of generation.
 2. **CUDA graphs / `torch.compile`:** capture graphs for the fixed-shape pieces — full pass, entry snapshot, suffix finish, mid-core snapshot, coda — per batch-size bucket, so a pass is a single graph launch, not dozens of kernel launches.
 3. **Static cache buffers:** preallocate per-pass KV/conv buffers to `max_passes` and `max_len` (static cache), so carry-forward is an in-place indexed copy with no reallocation and graphs stay valid.
-4. **Overhead budget gate:** before any MCFG latency number is reported, measure **wrapper with gating off vs. the model's own `generate()`** at the same fixed depth. The wrapper's fixed-depth overhead must be `<= 5%` ms/token at batch 1; if it isn't, fix the engineering first.
+4. **Overhead budget gate:** before any ASH latency number is reported, measure **wrapper with gating off vs. the model's own `generate()`** at the same fixed depth. The wrapper's fixed-depth overhead must be `<= 5%` ms/token at batch 1; if it isn't, fix the engineering first.
 5. **Batch-1 fallback switch:** if a model's per-pass cost is so small that even the optimized gate can't pay for itself, `wrap()` reports it (from the overhead benchmark) and recommends `chunk_sync` gating (decide once per chunk of tokens) instead of per-token.
 
 #### Fix E — Real Weight Layouts & Numerical Tolerance for Permutation
@@ -83,21 +83,21 @@ Driving layers one at a time from Python and reading a decision back every pass 
 4. **Real layouts in the targets (verified):** TML experts are **stacked 3D tensors** — fused `gate_up_proj` `(128, 2*1152, 2304)` (first half gate, second half up) and `down_proj` `(128, 2304, 1152)`; Huginn uses one fused `fc` `Linear(5280, 2*17920)` (first half gate) + `proj`; Ouro uses separate `gate_proj` / `up_proj` / `down_proj`. All three are covered by the permuter. Note TML's per-expert width is only 1,152 units, so `k` per expert is small (e.g. 96–128 at ~10%) and is chosen per expert, 32-aligned.
 
 #### Fix L — "Never Worse" Automatic Mode Selection
-MCFG must never make a model slower or worse without saying so.
-1. **Measured at calibration, per model and per batch-size bucket:** quality (perplexity / greedy-token agreement vs. full depth on the held-out pool, with KV carry-forward active) and speed (ms/token) for each mode: `off` (plain full depth), `chunk_sync`, per-token `mcfg`, `hybrid`, and stage-0-only.
-2. **Auto-select:** the fastest mode that meets the preset's quality target becomes the default for that model and batch size; if no gated mode beats `off` on speed while meeting quality, the default is `off` — MCFG then does nothing rather than hurting the model.
+ASH must never make a model slower or worse without saying so.
+1. **Measured at calibration, per model and per batch-size bucket:** quality (perplexity / greedy-token agreement vs. full depth on the held-out pool, with KV carry-forward active) and speed (ms/token) for each mode: `off` (plain full depth), `chunk_sync`, per-token `ash`, `hybrid`, and stage-0-only.
+2. **Auto-select:** the fastest mode that meets the preset's quality target becomes the default for that model and batch size; if no gated mode beats `off` on speed while meeting quality, the default is `off` — ASH then does nothing rather than hurting the model.
 3. **Safe pass range per model:** each model's calibration file records the pass range gating may use. TML varloop was post-trained at 3 passes and its card warns it may behave unpredictably at other counts (e.g. SWE-bench Verified 56.3% at 1 pass vs. 78.7% at 3 and 79.6% at 5), so its default is **`min_passes = 3`, `max_passes = 5`** (gating decides whether to spend passes 4–5); gating below 3 passes is an explicit opt-in, and only enabled if calibration shows it meets the quality target.
 4. **Carry-forward safety:** if quality with carry-forward fails the target on a model, the auto-selector switches that model to `chunk_sync` or a full-depth KV floor automatically.
-5. **Reported, never silent:** `mcfg inspect` / `mcfg doctor` and the server's usage extension show the chosen mode, the measured speed and quality numbers, and why.
+5. **Reported, never silent:** `ash inspect` / `ash doctor` and the server's usage extension show the chosen mode, the measured speed and quality numbers, and why.
 
 #### Fix M — Per-Model Environments (incompatible `transformers` requirements)
 Verified: Ouro's card requires `transformers < 4.56.0` (recommends 4.54.1) with remote code, while TML varloop's `inkling2_loop` model ships inside recent `transformers` 5.x (exact first release not found; code references 5.40.0 as a future deprecation target). One environment cannot hold both.
-1. `mcfg` itself declares a loose `transformers` range; **each adapter declares the range it supports**, and `wrap()` / `mcfg doctor` check it with a clear message.
+1. `ash` itself declares a loose `transformers` range; **each adapter declares the range it supports**, and `wrap()` / `ash doctor` check it with a clear message.
 2. Tests and benchmarks run in a **per-model `uv` environment matrix** (`env-tml`, `env-ouro`, `env-huginn`, plus `env-core` for the toy).
 3. Option to remove the split later: vendor a patched copy of Ouro's `modeling_ouro.py` that runs on current `transformers`, accepted only if it passes the equivalence check against the original in the old environment.
 
 #### Fix N — Attention Speed in the Reference Implementations
-Verified: TML's `transformers` implementation is **eager attention only** (`_supports_sdpa = False`, `_supports_flash_attn = False`), and Huginn's own adaptive-compute generate says it "is NOT the most efficient implementation". Measuring speedups against slow references would overstate (or hide) MCFG's real value.
+Verified: TML's `transformers` implementation is **eager attention only** (`_supports_sdpa = False`, `_supports_flash_attn = False`), and Huginn's own adaptive-compute generate says it "is NOT the most efficient implementation". Measuring speedups against slow references would overstate (or hide) ASH's real value.
 1. Adapters may provide an **SDPA / FlashAttention path** (with sliding-window and dynamic short-conv handling for TML), accepted only after the equivalence check against the eager reference.
 2. Latency is reported against **two references**: the model's own HF `generate()` and, where available, a fixed-depth optimized runtime (the TML card lists vLLM / SGLang support), so results are honest against both.
 
@@ -135,8 +135,8 @@ At larger batch sizes, tokens that stop at different passes leave the GPU with s
 
 #### Fix K — Hybrid Gate (never worse than the best cheap signal)
 Whether feature novelty alone is the right signal is the main scientific risk.
-1. **Hybrid score:** a tiny logistic combination of MCFG novelty (3-state, `mc_delta`), `||h_p - h_{p-1}||`, router shift, message-gate deltas, and stage-0 telemetry, fitted **once** on the calibration set against the same "still thinking" oracle labels (a few dozen weights per model; no model weights change).
-2. Shipped as `mode = "hybrid"` alongside pure `mode = "mcfg"`; the research phase reports how much novelty adds on top of the cheap signals (feature ablations of the hybrid).
+1. **Hybrid score:** a tiny logistic combination of ASH novelty (3-state, `mc_delta`), `||h_p - h_{p-1}||`, router shift, message-gate deltas, and stage-0 telemetry, fitted **once** on the calibration set against the same "still thinking" oracle labels (a few dozen weights per model; no model weights change).
+2. Shipped as `mode = "hybrid"` alongside pure `mode = "ash"`; the research phase reports how much novelty adds on top of the cheap signals (feature ablations of the hybrid).
 3. Because it includes the baselines' signals, a well-calibrated hybrid should match or beat each one on the calibration distribution; held-out evals check that this holds.
 
 ### Target Model Matrix (Covers All Major Open Looped Architectures)
@@ -153,14 +153,14 @@ Whether feature novelty alone is the right signal is the main scientific risk.
 
 ### General Wrapper & Serving (usable on any looped model, not just the three targets)
 
-MCFG ships as a general tool: anyone with a looped / recurrent-depth model can wrap it, calibrate it, and serve it.
+ASH ships as a general tool: anyone with a looped / recurrent-depth model can wrap it, calibrate it, and serve it.
 
-**Scope limit:** MCFG needs access to internal activations and control over the loop, so it only works on models **you run yourself**. Closed hosted APIs (OpenAI, Anthropic, Gemini, etc.) cannot be gated. It also only applies to **looped / recurrent-depth** models (a core block reused across passes); `wrap()` refuses standard non-looped transformers (Llama, Qwen, ...) with a clear error.
+**Scope limit:** ASH needs access to internal activations and control over the loop, so it only works on models **you run yourself**. Closed hosted APIs (OpenAI, Anthropic, Gemini, etc.) cannot be gated. It also only applies to **looped / recurrent-depth** models (a core block reused across passes); `wrap()` refuses standard non-looped transformers (Llama, Qwen, ...) with a clear error.
 
 **One-line Python API:**
 ```python
-import mcfg
-gen = mcfg.wrap(model)                 # auto-detects layout → MCFGGenerator
+import ash
+gen = ash.wrap(model)                 # auto-detects layout → ASHGenerator
 gen.calibrate(prompts, out="calib.json")   # one-time, training-free
 out = gen.generate(input_ids, preset="balanced", min_passes=1, max_passes=8)
 out.telemetry                          # per-token passes, novelty, stage, FLOPs
@@ -181,11 +181,11 @@ out.telemetry                          # per-token passes, novelty, stage, FLOPs
 1. **Built-in adapter** if the model is a known family (TML varloop, Ouro, Huginn, toy) — built-ins are specialized `LoopSpec`s plus model-specific extras (TML message-gate lookahead, Ouro native exit).
 2. **Auto-detection:** find the module block reused across passes, locate a standard gate/up/down (or fused gate_up) MLP inside it, read the activation from the config (SwiGLU/GeGLU → signed 3-state, ReLU → 2-state), detect an MoE router if present, and **pick a `loop_style` preset**. Auto-detection never invents a `step_fn`.
 3. **User-supplied `LoopSpec`** (including `step_fn` if no preset fits) if auto-detection fails; the error message lists exactly which fields are missing.
-4. **Mandatory equivalence check on every wrap:** whatever path resolved the spec, `wrap()` runs a short fixed-depth forward with gating **off** and compares logits against the model's own `forward()` at the same pass count. If they don't match (within the dtype tolerance below), `wrap()` refuses to gate and reports the mismatch instead of silently degrading outputs. (`mcfg.wrap(..., verify=False)` skips it for repeat loads of a known-good spec.)
+4. **Mandatory equivalence check on every wrap:** whatever path resolved the spec, `wrap()` runs a short fixed-depth forward with gating **off** and compares logits against the model's own `forward()` at the same pass count. If they don't match (within the dtype tolerance below), `wrap()` refuses to gate and reports the mismatch instead of silently degrading outputs. (`ash.wrap(..., verify=False)` skips it for repeat loads of a known-good spec.)
 
 **Graceful fallbacks** (the active mode is always logged so users know whether they get the full speedup):
 
-| If the model has… | MCFG uses |
+| If the model has… | ASH uses |
 | :--- | :--- |
 | Standard gate/up/down MLP | Full reusable permuted snapshot (exact reuse on proceed) |
 | Non-standard / unsplittable MLP | Snapshot without reuse, or `mc_delta` on hidden states |
@@ -196,21 +196,21 @@ out.telemetry                          # per-token passes, novelty, stage, FLOPs
 | MoE without detectable router | Dense-style snapshot over active expert outputs |
 
 **Self-hosted API serving:**
-- `mcfg serve <model> --calib calib.json --port 8000` starts an **OpenAI-compatible** FastAPI server (`/v1/chat/completions`, `/v1/completions`, streaming) around `MCFGGenerator`, so any OpenAI-client tool can use a gated model. MCFG settings (`preset`, `min_passes`, `max_passes`) are accepted as extra request fields; responses include average passes/token in a usage extension. Simple request queue + batch-size cap (good for a single GPU / demos).
+- `ash serve <model> --calib calib.json --port 8000` starts an **OpenAI-compatible** FastAPI server (`/v1/chat/completions`, `/v1/completions`, streaming) around `ASHGenerator`, so any OpenAI-client tool can use a gated model. ASH settings (`preset`, `min_passes`, `max_passes`) are accepted as extra request fields; responses include average passes/token in a usage extension. Simple request queue + batch-size cap (good for a single GPU / demos).
 - **Later roadmap (not in current phases):** native llama.cpp (GGUF) backend for looped architectures; vLLM / SGLang backend for continuous batching with ragged per-token depth and zero-copy paged-KV aliasing for carry-forward.
 
-**CLI (`cli.py`):** `mcfg doctor` (checks GPU, CUDA, PyTorch build, `transformers` version vs. the adapter's range, disk, HF login), `mcfg init <model>` (guided setup → `mcfg.yaml`), `mcfg inspect <model>` (prints the detected `LoopSpec`, fallback modes, and auto-selected mode), `mcfg calibrate <model>`, `mcfg serve <model>`, `mcfg export`, `mcfg mcp`.
+**CLI (`cli.py`):** `ash doctor` (checks GPU, CUDA, PyTorch build, `transformers` version vs. the adapter's range, disk, HF login), `ash init <model>` (guided setup → `ash.yaml`), `ash inspect <model>` (prints the detected `LoopSpec`, fallback modes, and auto-selected mode), `ash calibrate <model>`, `ash serve <model>`, `ash export`, `ash mcp`.
 
 **Two setup paths — agent (preferred) or manual — on the same CLI:**
-- **Agent setup (preferred):** the user tells their own coding agent (Claude Code, Devin, Cursor, …) to "set up MCFG for my model". Supported by:
+- **Agent setup (preferred):** the user tells their own coding agent (Claude Code, Devin, Cursor, …) to "set up ASH for my model". Supported by:
   - `--json` on every command (machine-readable output with a fixed schema) and `--yes` (no interactive prompts);
   - **stable error codes with a suggested next action** (e.g. `AUTODETECT_FAILED: missing step_fn`, `TRANSFORMERS_VERSION: adapter needs <4.56`, `EQUIVALENCE_MISMATCH: max logit diff … at pass 2`);
   - **`AGENTS.md`** in the repo and package: a short step-by-step recipe for agents (doctor → inspect → write `LoopSpec`/`step_fn` if needed → equivalence check → calibrate → serve) with how to read each error code;
   - a ready-made **agent skill file (`SKILL.md`)** users can install into their agent;
-  - an optional **MCP server (`mcfg mcp`)** exposing `doctor`, `inspect`, `calibrate`, `serve`, `status`, `telemetry` tools.
+  - an optional **MCP server (`ash mcp`)** exposing `doctor`, `inspect`, `calibrate`, `serve`, `status`, `telemetry` tools.
   - The agent's biggest value is writing a custom `LoopSpec` / `step_fn` for models auto-detection can't handle (reading the model's code); the **mandatory equivalence check** makes this safe — a wrong `step_fn` is rejected with a mismatch report the agent can fix and retry.
-- **Manual setup:** `pip install "mcfg[serve]"` → `mcfg doctor` → `mcfg init <model>` (interactive: download, show detected spec, run equivalence check, choose preset, calibrate or use bundled calibration, write `mcfg.yaml`) → `mcfg serve --config mcfg.yaml`; or `mcfg.wrap(model)` directly in Python.
-- **Guardrails for unattended (agent) runs:** `--yes` never downloads large weights, binds a non-local address, or starts long calibration unless the matching flag is passed (`--allow-download`, `--host 0.0.0.0`, `--calibrate`); every choice the agent made (spec, preset, auto-selected mode, fallbacks) is recorded in `mcfg.yaml` for the user to review.
+- **Manual setup:** `pip install "ash[serve]"` → `ash doctor` → `ash init <model>` (interactive: download, show detected spec, run equivalence check, choose preset, calibrate or use bundled calibration, write `ash.yaml`) → `ash serve --config ash.yaml`; or `ash.wrap(model)` directly in Python.
+- **Guardrails for unattended (agent) runs:** `--yes` never downloads large weights, binds a non-local address, or starts long calibration unless the matching flag is passed (`--allow-download`, `--host 0.0.0.0`, `--calibrate`); every choice the agent made (spec, preset, auto-selected mode, fallbacks) is recorded in `ash.yaml` for the user to review.
 
 ---
 
@@ -219,12 +219,12 @@ out.telemetry                          # per-token passes, novelty, stage, FLOPs
 Create the standalone Python package + evaluation suite at the repository root:
 
 ```
-MCFG/
-├── pyproject.toml                  # uv/pip config: torch, transformers (loose range; each adapter declares its own supported range, per-model `uv` envs — Fix M), accelerate, datasets, pytest, matplotlib; [serve] extra: fastapi, uvicorn; `mcfg` console script
+ASH/
+├── pyproject.toml                  # uv/pip config: torch, transformers (loose range; each adapter declares its own supported range, per-model `uv` envs — Fix M), accelerate, datasets, pytest, matplotlib; [serve] extra: fastapi, uvicorn; `ash` console script
 ├── README.md                       # Setup (agent or manual), quickstart, supported models
 ├── AGENTS.md                       # Step-by-step setup recipe for coding agents + error-code guide
-├── SKILL.md                        # Installable agent skill for MCFG setup
-├── src/mcfg/
+├── SKILL.md                        # Installable agent skill for ASH setup
+├── src/ash/
 │   ├── __init__.py
 │   ├── config.py                   # GateConfig (mode, activation_kind=auto, alpha=0.5, sample_frac, defensive_ratio, gate_prefill, presets, kv_policy)
 │   ├── calibration.py              # Offline leverage-score + per-layer RMS + asymmetric (tau_low, tau_high, tau_mid) calibrator
@@ -235,11 +235,11 @@ MCFG/
 │   │   └── gate_fused.py           # Fused Triton gate kernel: snapshot prefix matmul + SwiGLU + firing/mc_delta + threshold → halt mask (Fix F)
 │   ├── kv_carry.py                 # Universal per-pass KV & conv-state carry-forward (slice fill + chunk-sync helper)
 │   ├── baselines.py                # Fixed-depth, hidden-delta, coda/LM-head confidence, logit-KL, linear probe, Ouro native exit
-│   ├── wrapper.py                  # Drop-in MCFGGenerator wrapper for HF generate() + active-token compaction + telemetry
-│   ├── api.py                      # mcfg.wrap(model, spec=None) entry point: built-in lookup → auto-detect → user LoopSpec
+│   ├── wrapper.py                  # Drop-in ASHGenerator wrapper for HF generate() + active-token compaction + telemetry
+│   ├── api.py                      # ash.wrap(model, spec=None) entry point: built-in lookup → auto-detect → user LoopSpec
 │   ├── spec.py                     # LoopSpec dataclass + auto-detection (reused core block, gate/up/down MLP, activation, router, cache layout)
-│   ├── server.py                   # OpenAI-compatible FastAPI server (/v1/chat/completions, /v1/completions, streaming) around MCFGGenerator
-│   ├── cli.py                      # `mcfg doctor | init | inspect | calibrate | serve | export | mcp` (--json, --yes, stable error codes)
+│   ├── server.py                   # OpenAI-compatible FastAPI server (/v1/chat/completions, /v1/completions, streaming) around ASHGenerator
+│   ├── cli.py                      # `ash doctor | init | inspect | calibrate | serve | export | mcp` (--json, --yes, stable error codes)
 │   ├── automode.py                 # Never-worse mode selection per model & batch bucket (Fix L)
 │   ├── mcp_server.py               # Optional MCP server exposing setup/serve/telemetry tools
 │   ├── quant/
@@ -272,7 +272,7 @@ MCFG/
     ├── test_kv_carry.py            # Verifies per-pass KV/conv slice carry-forward shapes & causal masking
     ├── test_adapters_toy.py        # End-to-end generate() + telemetry tests on ToyLoopedTransformer
     ├── test_spec_autodetect.py     # Auto-detection finds the right LoopSpec on toy variants; clear error on non-looped models
-    ├── test_generic_adapter.py     # mcfg.wrap(toy) via generic path matches built-in toy adapter; each fallback mode triggers & is logged
+    ├── test_generic_adapter.py     # ash.wrap(toy) via generic path matches built-in toy adapter; each fallback mode triggers & is logged
     ├── test_server.py              # OpenAI-compatible endpoints (non-streaming + streaming) on a toy model
     ├── test_quant_gptq.py          # GPTQ permute/repack + split modules reproduce the unpermuted quantized model's outputs
     ├── test_quant_gguf.py          # GGUF load path works; row permute exact; down requantize error measured; export round-trips
@@ -293,20 +293,20 @@ benchmarks/
 
 ## 3. Implementation Steps (Wrapper First, Then Quantized Formats, Then Research)
 
-**Priority order:** the wrapper is the deliverable. Phases 0–2 build and ship a working `mcfg.wrap()` / `mcfg serve` on real looped models. Phase 3 adds quantized formats (GPTQ, GGUF). Phase 4 is the research (baselines, checkpoints, sweeps, plots), done after the wrapper is usable.
+**Priority order:** the wrapper is the deliverable. Phases 0–2 build and ship a working `ash.wrap()` / `ash serve` on real looped models. Phase 3 adds quantized formats (GPTQ, GGUF). Phase 4 is the research (baselines, checkpoints, sweeps, plots), done after the wrapper is usable.
 
 ### Phase 0: Core Engine on the Toy Model
 1. Initialize `pyproject.toml` and core modules (`config.py`, `calibration.py`, `permutation.py`, `gate.py`, `kv_carry.py`, `adapters/base.py`, `adapters/toy.py`).
 2. Implement **offline calibration** (`calibration.py`): per-layer RMS (`alpha = 0.5`), pass-sensitivity leverage scores, per-expert `N_min` token budget with shrunk sentinel mixing, cost-aware asymmetric `(tau_0, tau_low, tau_high, tau_mid)` calibrated to the **sequence-level** false-halt rate with `patience` / `check_every` (Fix I), and the hybrid-gate logistic fit (Fix K) for `conservative` / `balanced` / `fast` presets on held-out calibration prompts.
 3. Implement **importance-ordered MLP permutation** (`permutation.py`): dense and MoE, 32-aligned, separate and fused `gate_up_proj`, stacked 3D expert tensors, matching `down_proj` columns, exact split `forward_prefix(x, k)` + `forward_suffix(x, k)`, dtype-aware tolerances (Fix E).
-4. Implement `MCFeatureGate` (`gate.py`): signed 3-state vs. 2-state dispatch, MoE new-expert handling (`prev_act = 0` + output-space `mc_delta`), `mc_union` / `mc_prev` / `mc_delta`, `router_novelty`, `msg_lookahead`, free pass-`p` telemetry, **stage-0 pre-check** (Fix G), 1-stage & 2-stage cascade, `mode = "mcfg" | "hybrid"` (Fix K), patience / check stride (Fix I), per-decision-path FLOPs accounting (`halt@stage0`, `halt@entry`, `proceed@entry`, `halt@mid`, `proceed@mid`).
+4. Implement `MCFeatureGate` (`gate.py`): signed 3-state vs. 2-state dispatch, MoE new-expert handling (`prev_act = 0` + output-space `mc_delta`), `mc_union` / `mc_prev` / `mc_delta`, `router_novelty`, `msg_lookahead`, free pass-`p` telemetry, **stage-0 pre-check** (Fix G), 1-stage & 2-stage cascade, `mode = "ash" | "hybrid"` (Fix K), patience / check stride (Fix I), per-decision-path FLOPs accounting (`halt@stage0`, `halt@entry`, `proceed@entry`, `halt@mid`, `proceed@mid`).
 5. Toy adapter **fixed-depth path first**: pass `test_equivalence.py` (gating OFF == toy's own forward) for all three `loop_style` presets before any gating runs through it.
 6. `kv_carry.py` as a **transactional per-pass cache** (static buffers, staging, `commit()` / `rollback_and_carry()`, conv-state scratch copy); pass `test_cache_rollback.py`.
-7. `wrapper.py` (`MCFGGenerator`): decode loop with `[min_passes, max_passes]`, `gate_prefill=False`, active-token compaction, on-GPU decisions and telemetry (≤ 1 host read-back per pass), CUDA-graph / `torch.compile` hooks, then the **fully on-GPU loop** with CUDA graph conditional/while nodes and the **fused Triton gate kernel** (Fix F), each checked against the plain-PyTorch reference path.
-8. **General path:** `spec.py` (`LoopSpec` layout + dataflow, auto-detection), `adapters/generic.py` (fallback modes), `api.py` (`mcfg.wrap()` with mandatory on-wrap equivalence check).
+7. `wrapper.py` (`ASHGenerator`): decode loop with `[min_passes, max_passes]`, `gate_prefill=False`, active-token compaction, on-GPU decisions and telemetry (≤ 1 host read-back per pass), CUDA-graph / `torch.compile` hooks, then the **fully on-GPU loop** with CUDA graph conditional/while nodes and the **fused Triton gate kernel** (Fix F), each checked against the plain-PyTorch reference path.
+8. **General path:** `spec.py` (`LoopSpec` layout + dataflow, auto-detection), `adapters/generic.py` (fallback modes), `api.py` (`ash.wrap()` with mandatory on-wrap equivalence check).
 9. Run `uv run pytest tests/` and `benchmarks/bench_overhead.py` (toy) on the GPU machine.
 
-**Done when:** all toy tests pass on CUDA and `mcfg.wrap(toy_model).generate()` gates correctly with full telemetry.
+**Done when:** all toy tests pass on CUDA and `ash.wrap(toy_model).generate()` gates correctly with full telemetry.
 
 ### Phase 1: Wrapper on the Real Models (TML varloop, Ouro, Huginn)
 0. **Architecture verification — done 2026-11-29** (see the Target Model Matrix). Remaining before coding each adapter: confirm the first `transformers` release with `inkling2_loop` when creating `env-tml`, read the 2.6B Ouro modeling file, and read the tail of Huginn's exit-evaluator code. Set up the per-model environments (Fix M).
@@ -317,39 +317,39 @@ benchmarks/
    - Huginn: calibrate `patience` and `check_every` for deep unrolling (Fix I). TML: wire message-gate lookahead + router shift into stage 0 (Fix G).
 5. **Calibrate each model** (`balanced` / `conservative` / `fast`) and ship the calibration files with the package.
 6. **Gated-output smoke check** (acceptance, not research): on a small fixed prompt set, gated generation with each preset produces coherent output, perplexity stays within a set margin of fixed full depth, and KV carry-forward / rollback produces no cache errors. Also report **average passes/token and perplexity vs. full depth** (`balanced`, plus `hybrid` mode) as a quick read on whether gating saves anything before Phases 2–3 are polished. (The full quality study is Checkpoint 1 in Phase 4.)
-7. Run `mcfg.wrap()` auto-detection on all three models: it must resolve to the built-in adapters, and the generic path alone must reach a working, logged fallback mode on each.
+7. Run `ash.wrap()` auto-detection on all three models: it must resolve to the built-in adapters, and the generic path alone must reach a working, logged fallback mode on each.
 
-**Done when:** `mcfg.wrap(model).generate()` works with gating on all three real models, passes equivalence + overhead + smoke checks.
+**Done when:** `ash.wrap(model).generate()` works with gating on all three real models, passes equivalence + overhead + smoke checks.
 
 ### Phase 2: Ship the Wrapper (Serving, CLI, Packaging)
 0. **Paged / indexed KV cache** (`kv_paged.py`, Fix H): one physical copy per entry + per-pass block tables, paged-attention reads; must match the copy-based cache's outputs exactly; used by the server.
-1. `server.py`: OpenAI-compatible FastAPI server (`/v1/chat/completions`, `/v1/completions`, streaming), MCFG request fields (`preset`, `min_passes`, `max_passes`), passes/token in a usage extension, request queue + batch-size cap, **depth bucketing and continuous refill** of freed decode slots (Fix J).
-2. `cli.py`: `mcfg doctor | init | inspect | calibrate | serve | export | mcp`, all with `--json` / `--yes` and stable error codes.
-2a. **Agent setup path:** `AGENTS.md`, `SKILL.md`, and the optional `mcfg mcp` server; an end-to-end test where a scripted agent session sets up the toy model and a real model using only `--json` output and error codes.
-2b. **Never-worse auto mode selection** (Fix L) wired into calibration, `mcfg.yaml`, `inspect`, and the server.
+1. `server.py`: OpenAI-compatible FastAPI server (`/v1/chat/completions`, `/v1/completions`, streaming), ASH request fields (`preset`, `min_passes`, `max_passes`), passes/token in a usage extension, request queue + batch-size cap, **depth bucketing and continuous refill** of freed decode slots (Fix J).
+2. `cli.py`: `ash doctor | init | inspect | calibrate | serve | export | mcp`, all with `--json` / `--yes` and stable error codes.
+2a. **Agent setup path:** `AGENTS.md`, `SKILL.md`, and the optional `ash mcp` server; an end-to-end test where a scripted agent session sets up the toy model and a real model using only `--json` output and error codes.
+2b. **Never-worse auto mode selection** (Fix L) wired into calibration, `ash.yaml`, `inspect`, and the server.
 3. Packaging: pip-installable package with `[serve]` extra, bundled calibration files for the three models, README quickstart (wrap / calibrate / generate / serve), examples for writing a custom `LoopSpec` + `step_fn`, clear error messages for unsupported (non-looped) models.
 4. Telemetry export (JSON/CSV per request) so users can see passes used and savings.
 
-**Done when:** a fresh GPU machine can `pip install`, run `mcfg serve <model>`, and use it from any OpenAI client.
+**Done when:** a fresh GPU machine can `pip install`, run `ash serve <model>`, and use it from any OpenAI client.
 
 ### Phase 3: Quantized Formats (GPTQ, GGUF)
-Guiding rule: **permute before quantizing whenever possible** — `mcfg export` permutes the full-precision model, then quantizes it, so the quantized model is exactly the quantization of the permuted model and the snapshot slice stays contiguous with no repacking. Pre-quantized checkpoints from others are handled as below.
+Guiding rule: **permute before quantizing whenever possible** — `ash export` permutes the full-precision model, then quantizes it, so the quantized model is exactly the quantization of the permuted model and the snapshot slice stays contiguous with no repacking. Pre-quantized checkpoints from others are handled as below.
 
 1. **GPTQ** (`quant/gptq.py`):
    - **`gate_proj` / `up_proj`** (hidden units = output columns): permuting columns of `qweight`, `scales`, `qzeros` is exact and cheap.
    - **`down_proj`** (hidden units = input rows, packed 8-per-int32 and grouped): unpack → permute rows → repack, with `g_idx` permuted to match (act-order-style), which is exact in integer space.
    - **Prefix/suffix split:** at load, split each quantized linear into two quantized modules (`0:k` and `k:`), so each runs as a normal dense GPTQ kernel; `k` is rounded to the group size (typically 128) when `g_idx` is not available.
    - Verify supported kernels (e.g. ExLlama/Marlin-class) handle the split modules; fall back to the no-reuse snapshot if a kernel can't.
-   - `mcfg export --format gptq`: permute in full precision, then run GPTQ quantization (calibrated on the same held-out prompt pool).
+   - `ash export --format gptq`: permute in full precision, then run GPTQ quantization (calibrated on the same held-out prompt pool).
 2. **GGUF** (`quant/gguf.py`):
    - **Path A (Python / HF):** load GGUF through `transformers` (`gguf_file=`), which dequantizes to bf16/fp16 — everything works unchanged, but with no memory savings. Supported first.
    - **Pre-quantized GGUF files:** permuting `gate`/`up` rows moves whole quant blocks (exact); `down_proj` input permutation breaks blocks, so it needs dequantize → permute → requantize (small error, measured and logged) or the no-reuse snapshot fallback.
-   - `mcfg export --format gguf`: permute in full precision, then quantize to GGUF (exact w.r.t. the permuted model).
-   - **Path B (native llama.cpp backend):** llama.cpp would need graph support for each looped architecture plus MCFG's gate; out of scope for this phase, listed on the roadmap.
+   - `ash export --format gguf`: permute in full precision, then quantize to GGUF (exact w.r.t. the permuted model).
+   - **Path B (native llama.cpp backend):** llama.cpp would need graph support for each looped architecture plus ASH's gate; out of scope for this phase, listed on the roadmap.
 3. **Calibrate on the quantized model itself** (thresholds and sentinels shift under quantization); ship per-format calibration files.
 4. Rerun the Phase 1 acceptance checks (equivalence vs. the quantized model's own forward, overhead, smoke) for every supported format.
 
-**Done when:** `mcfg.wrap()` works on GPTQ and GGUF (Path A) versions of the models, with exported permuted checkpoints passing acceptance checks.
+**Done when:** `ash.wrap()` works on GPTQ and GGUF (Path A) versions of the models, with exported permuted checkpoints passing acceptance checks.
 
 ### Phase 4: Research (Baselines, Checkpoints, Sweeps, Plots)
 1. `baselines.py`: fixed depth, coda confidence, `||h_t - h_{t-1}||`, logit KL / Huginn-style zero-shot KL exit, linear halting probe, Ouro's learned exit gate — all through the same wrapper/cache/graph machinery.
@@ -372,25 +372,25 @@ Guiding rule: **permute before quantizing whenever possible** — `mcfg export` 
 - `test_kv_paged.py`: Paged/indexed KV produces outputs identical to the copy-based transactional cache, and halted tokens add no per-pass physical KV entries.
 - `test_many_loop.py`: With `max_passes = 32`, patience and `check_every` behave as configured, sequence-level calibration meets its target, and `min_passes` is never violated.
 - `test_hybrid_gate.py`: Hybrid logistic fit is deterministic, changes no model weights, and matches or beats each individual input signal on the calibration set.
-- `test_auto_mode.py`: When gating can't beat full depth on speed at the quality target, the selected mode is `off`; TML defaults to `min_passes = 3`; failing carry-forward quality switches to `chunk_sync` / KV floor; the choice is reported in `inspect` and `mcfg.yaml`.
+- `test_auto_mode.py`: When gating can't beat full depth on speed at the quality target, the selected mode is `off`; TML defaults to `min_passes = 3`; failing carry-forward quality switches to `chunk_sync` / KV floor; the choice is reported in `inspect` and `ash.yaml`.
 - `test_cli_agent.py`: Every command's `--json` output matches its schema; `--yes` never prompts and never downloads, binds a public address, or calibrates without the matching flag; error codes are stable; a scripted agent session completes setup of the toy model from `AGENTS.md` steps alone.
 - `test_host_sync.py`: Decode loop does at most one host read-back per pass and copies telemetry once per `generate()`.
 - `test_calibration.py` (addition): Every MoE expert reaches `N_min` calibration tokens or gets shrunk sentinel mixing; cost-aware band collapses to 1-stage when escalation doesn't pay off.
 - `test_calibration.py`: Mixed-domain calibration produces valid sentinel+random packing, per-layer RMS, and asymmetric `(tau_low, tau_high, tau_mid)` cutoffs.
 - `test_gate_reuse.py`: Forced-proceed (1-stage & 2-stage) matches unmodified looped forward pass exactly; signed 3-state activates only on signed MLPs (SwiGLU/GeGLU) while ReLU uses 2-state; newly routed MoE experts register cleanly with `prev_act = 0`; forced-halt logs exact snapshot overhead.
 - `test_kv_carry.py`: Per-pass KV/conv carry-forward preserves shapes, causal masks, and exact equivalence when no token halts early.
-- `test_adapters_toy.py`: End-to-end `MCFGGenerator.generate()` obeys `[min_passes, max_passes]` and records full telemetry.
+- `test_adapters_toy.py`: End-to-end `ASHGenerator.generate()` obeys `[min_passes, max_passes]` and records full telemetry.
 - `test_spec_autodetect.py`: Auto-detection recovers the correct `LoopSpec` on toy variants (dense/MoE, SwiGLU/ReLU, shared/per-pass cache) and raises a clear error on a non-looped model.
-- `test_generic_adapter.py`: `mcfg.wrap(toy)` through the generic path matches the built-in toy adapter's outputs and telemetry; each fallback mode (no-reuse snapshot, `chunk_sync`, full-depth KV floor, no-router MoE) triggers when expected and is logged.
-- `test_quant_gptq.py`: On a toy model quantized with GPTQ, column permutation (gate/up) and unpack→permute→repack with `g_idx` (down) reproduce the unpermuted quantized model's outputs; split prefix/suffix quantized modules sum to the full module; `mcfg export --format gptq` output passes the equivalence check.
-- `test_quant_gguf.py`: GGUF loads through the HF dequantized path and passes equivalence; gate/up row permutation on quantized blocks is exact; down requantization error is measured and logged; `mcfg export --format gguf` round-trips.
+- `test_generic_adapter.py`: `ash.wrap(toy)` through the generic path matches the built-in toy adapter's outputs and telemetry; each fallback mode (no-reuse snapshot, `chunk_sync`, full-depth KV floor, no-router MoE) triggers when expected and is logged.
+- `test_quant_gptq.py`: On a toy model quantized with GPTQ, column permutation (gate/up) and unpack→permute→repack with `g_idx` (down) reproduce the unpermuted quantized model's outputs; split prefix/suffix quantized modules sum to the full module; `ash export --format gptq` output passes the equivalence check.
+- `test_quant_gguf.py`: GGUF loads through the HF dequantized path and passes equivalence; gate/up row permutation on quantized blocks is exact; down requantization error is measured and logged; `ash export --format gguf` round-trips.
 - `test_server.py`: OpenAI-compatible `/v1/chat/completions` and `/v1/completions` (non-streaming + streaming) work on a toy model and report passes/token.
 
 ### Empirical Go/No-Go Checkpoints
 - [ ] **Checkpoint 1 (`run_kv_sanity.py`):** KV carry-forward (or `chunk_sync`) preserves `TML-d24-varloop-research` quality on both reasoning and non-reasoning tasks when tokens halt early.
-- [ ] **Checkpoint 2 (`run_pilot.py`):** Defensive importance-sampled MCFG beats uniform Monte Carlo and `||h_t - h_{t-1}||`, and approaches coda-confidence accuracy at `<15%` probe overhead across `TML-d24-varloop-research`, `Ouro`, and `Huginn`.
+- [ ] **Checkpoint 2 (`run_pilot.py`):** Defensive importance-sampled ASH beats uniform Monte Carlo and `||h_t - h_{t-1}||`, and approaches coda-confidence accuracy at `<15%` probe overhead across `TML-d24-varloop-research`, `Ouro`, and `Huginn`.
 - [ ] **Checkpoint 3 (`run_sweep.py`):** Real wall-clock latency (`ms/token`) and FLOP Pareto win across reasoning and general workloads on at least two distinct looped model families.
-- [ ] **General-wrapper check:** `mcfg.wrap()` + `mcfg serve` work out of the box on all three real models, and the generic (non-built-in) path reaches a working, logged fallback mode on each.
+- [ ] **General-wrapper check:** `ash.wrap()` + `ash serve` work out of the box on all three real models, and the generic (non-built-in) path reaches a working, logged fallback mode on each.
 - [ ] **Wrapper acceptance (Phase 1):** equivalence + overhead + gated-output smoke checks pass on all three real models.
 - [ ] **On-GPU loop check (Phase 1):** with Fix F, per-decision overhead is close to the snapshot's own compute on every model (reported per model).
 - [ ] **Paged-KV check (Phase 2):** paged cache matches copy-based outputs and removes per-pass memory growth for halted tokens.
@@ -420,7 +420,7 @@ Guiding rule: **permute before quantizing whenever possible** — `mcfg export` 
 - Core: `PassKVCache` (+ `IndexedPassKVCache`, Fix H), split MLP (dense / fused / stacked MoE), gate scores (ternary / binary / union / delta / router), cascade (stage 0 → entry → mid), patience / stride, chunk mode, `gate_prefill` ablation, random-halt mode (Checkpoint 1), streaming calibration (leverage → permutation → simulation-based thresholds, hybrid logistic gate), "never worse" auto mode (searches modes × threshold sets per batch size).
 - Speed (Fix D/F): CUDA-graph replay of batch-1 decode (per layer range / snapshot / finish / scoring function), Triton fused gate kernel, Triton expert-indexed GEMV for decode MoE (graph-safe; `torch._grouped_mm` is not graph-capturable on this build). Fixed-depth wrapper vs each model's own `generate()`: TML 29 vs 216 ms/token, Ouro-1.4B 23 vs 64, Huginn 100 vs 106 (32 steps).
 - Adapters: Huginn, Ouro (1.4B / 2.6B), TML varloop. All pass equivalence (fp32 ~1e-6 relative; TML bf16 within its own decode noise floor).
-- Product: `mcfg.wrap()`, `LoopSpec` + generic adapter, error codes, CLI (`doctor | init | inspect | calibrate | serve | export | mcp`, `--json`, `--yes`, guardrails), OpenAI-compatible server (streaming, micro-batching, `usage.mcfg`), MCP stdio server, `AGENTS.md` / `SKILL.md`, bundled calibrations, clean `pip install` verified.
+- Product: `ash.wrap()`, `LoopSpec` + generic adapter, error codes, CLI (`doctor | init | inspect | calibrate | serve | export | mcp`, `--json`, `--yes`, guardrails), OpenAI-compatible server (streaming, micro-batching, `usage.ash`), MCP stdio server, `AGENTS.md` / `SKILL.md`, bundled calibrations, clean `pip install` verified.
 - Quantized: GPTQ (real GPTQ quantizer with Hessians captured at `F.linear`, `QuantLinear`, exact permutation of packed weights incl. `g_idx`), GGUF (Q8_0 / Q4_0 export, dequantizing loader, row-exact / column-requantize permutation rules).
 
 **Deviations from the plan (and why):**

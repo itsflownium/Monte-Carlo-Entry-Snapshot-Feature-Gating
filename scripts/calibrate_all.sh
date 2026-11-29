@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Calibrate every supported model sequentially (so speed measurements don't interfere).
 set -u
-cd ~/MCFG
+cd ~/ash
 export PATH=$HOME/.local/bin:$PATH
 mkdir -p logs
 ( . envs/legacy/bin/activate

@@ -7,8 +7,8 @@
    "prompt_tokens": 5,
    "completion_tokens": 24,
    "total_tokens": 29,
-   "mcfg": {
-    "mode": "mcfg",
+   "ash": {
+    "mode": "ash",
     "avg_passes": 3.0,
     "flops_ratio_vs_max_depth": 0.75,
     "halt_stage_counts": {
@@ -26,8 +26,8 @@
    "prompt_tokens": 25,
    "completion_tokens": 12,
    "total_tokens": 37,
-   "mcfg": {
-    "mode": "mcfg",
+   "ash": {
+    "mode": "ash",
     "avg_passes": 3.0,
     "flops_ratio_vs_max_depth": 0.75,
     "halt_stage_counts": {
@@ -49,7 +49,7 @@
    {
     "id": "ByteDance/Ouro-1.4B-Thinking",
     "object": "model",
-    "owned_by": "mcfg"
+    "owned_by": "ash"
    }
   ]
  },
@@ -59,7 +59,7 @@
   "passes_sum": 151.73333358764648,
   "avg_passes": 2.9179487228393555,
   "config": {
-   "mode": "mcfg",
+   "mode": "ash",
    "score": "auto",
    "activation_kind": "auto",
    "alpha": 0.5,
@@ -93,13 +93,13 @@
   },
   "automode": {
    "1": {
-    "mode": "mcfg",
+    "mode": "ash",
     "kv_policy": "fill",
     "chunk": 4,
     "thresholds": "fast"
    },
    "8": {
-    "mode": "mcfg",
+    "mode": "ash",
     "kv_policy": "fill",
     "chunk": 4,
     "thresholds": "fast"
