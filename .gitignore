@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+envs/
+.venv*/
+results/
+logs/
+exports/
+runs/
+calib_out/
+*.egg-info/
+.claude/
+SESSION_1_TRANSCRIPT.md
+HANDOFF.md

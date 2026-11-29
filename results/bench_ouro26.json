@@ -1,0 +1,1 @@
+{"model": "ByteDance/Ouro-2.6B-Thinking", "passes": 4, "hf_ms_per_token": 115.47529522920286, "ash_off_ms_per_token": 45.45681937501437, "overhead": -0.6063502649221314}

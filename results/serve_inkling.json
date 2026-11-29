@@ -1,0 +1,101 @@
+{
+ "model": "thinkingmachines/Inkling-2-Mini",
+ "ok": true,
+ "completion": {
+  "text": " Paris.\n\nA. Noun\n\nB. Pronoun\n\nC. Adjective\n\nD. Adverb\n\n",
+  "usage": {
+   "prompt_tokens": 5,
+   "completion_tokens": 24,
+   "total_tokens": 29,
+   "ash": {
+    "mode": "off",
+    "avg_passes": 3.0,
+    "flops_ratio_vs_max_depth": 1.0,
+    "halt_stage_counts": {
+     "fixed": 23
+    },
+    "decode_ms_per_step": 67.10659600001078
+   }
+  },
+  "s": 1.82
+ },
+ "chat": {
+  "text": "The user asks: \"Name three primary colors.\" This is a simple factual question. Need answer concise. Need consider color theory: primary",
+  "usage": {
+   "prompt_tokens": 20,
+   "completion_tokens": 32,
+   "total_tokens": 52,
+   "ash": {
+    "mode": "off",
+    "avg_passes": 3.0,
+    "flops_ratio_vs_max_depth": 1.0,
+    "halt_stage_counts": {
+     "fixed": 31
+    },
+    "decode_ms_per_step": 32.04038906451681
+   }
+  }
+ },
+ "stream": {
+  "chunks": 18,
+  "done": true,
+  "text": ", the humble banana was a staple in many households, but its"
+ },
+ "models": {
+  "object": "list",
+  "data": [
+   {
+    "id": "thinkingmachines/Inkling-2-Mini",
+    "object": "model",
+    "owned_by": "ash"
+   }
+  ]
+ },
+ "status": {
+  "requests": 3,
+  "tokens": 72,
+  "passes_sum": 216.0,
+  "avg_passes": 3.0,
+  "config": {
+   "mode": "ash",
+   "score": "auto",
+   "activation_kind": "auto",
+   "alpha": 0.5,
+   "sample_frac": 0.11,
+   "sentinel_ratio": 0.7,
+   "align": 32,
+   "min_passes": 1,
+   "max_passes": 3,
+   "gate_prefill": false,
+   "use_stage0": true,
+   "use_mid": true,
+   "patience": 1,
+   "check_every": 1,
+   "chunk": 1,
+   "kv_policy": "fill",
+   "preset": "balanced",
+   "thresholds": {
+    "tau_0": 0.28075525164604187,
+    "tau_low": 0.1728515625,
+    "tau_high": "inf",
+    "tau_mid": 0.06986718624830246
+   },
+   "hybrid_weights": null,
+   "hybrid_bias": 0.0,
+   "hybrid_features": null,
+   "seed": 0,
+   "cuda_graphs": true,
+   "kv_storage": "dense",
+   "random_halt_prob": 0.0,
+   "random_halt_pass": 1
+  },
+  "automode": {
+   "1": {
+    "mode": "off"
+   },
+   "8": {
+    "mode": "off"
+   }
+  }
+ }
+}

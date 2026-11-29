@@ -1,0 +1,111 @@
+{
+ "model": "tomg-group-umd/huginn-0125",
+ "ok": true,
+ "completion": {
+  "text": " Paris. It is the largest city in France and the second largest in Europe. It is located in the north-east",
+  "usage": {
+   "prompt_tokens": 6,
+   "completion_tokens": 24,
+   "total_tokens": 30,
+   "ash": {
+    "mode": "ash",
+    "avg_passes": 12.956521987915039,
+    "flops_ratio_vs_max_depth": 0.4067324995994568,
+    "halt_stage_counts": {
+     "stage0": 2,
+     "fixed": 17,
+     "entry": 2,
+     "mid": 2
+    },
+    "decode_ms_per_step": 90.37982117392265
+   }
+  },
+  "s": 2.22
+ },
+ "chat": {
+  "text": "Red, blue, and yellow.",
+  "usage": {
+   "prompt_tokens": 17,
+   "completion_tokens": 8,
+   "total_tokens": 25,
+   "ash": {
+    "mode": "ash",
+    "avg_passes": 17.0,
+    "flops_ratio_vs_max_depth": 0.5319434404373169,
+    "halt_stage_counts": {
+     "entry": 2,
+     "fixed": 6
+    },
+    "decode_ms_per_step": 79.20812074985406
+   }
+  }
+ },
+ "stream": {
+  "chunks": 18,
+  "done": true,
+  "text": ", there was a curious creature named Alice who had just arrived on a new planet"
+ },
+ "models": {
+  "object": "list",
+  "data": [
+   {
+    "id": "tomg-group-umd/huginn-0125",
+    "object": "model",
+    "owned_by": "ash"
+   }
+  ]
+ },
+ "status": {
+  "requests": 3,
+  "tokens": 48,
+  "passes_sum": 598.4231872558594,
+  "avg_passes": 12.46714973449707,
+  "config": {
+   "mode": "ash",
+   "score": "auto",
+   "activation_kind": "auto",
+   "alpha": 0.5,
+   "sample_frac": 0.1,
+   "sentinel_ratio": 0.7,
+   "align": 32,
+   "min_passes": 4,
+   "max_passes": 32,
+   "gate_prefill": false,
+   "use_stage0": true,
+   "use_mid": true,
+   "patience": 2,
+   "check_every": 2,
+   "chunk": 1,
+   "kv_policy": "fill",
+   "preset": "balanced",
+   "thresholds": {
+    "tau_0": 0.04484109207987785,
+    "tau_low": 0.00725446455180645,
+    "tau_high": 0.01116071455180645,
+    "tau_mid": 0.012276786379516125
+   },
+   "hybrid_weights": null,
+   "hybrid_bias": 0.0,
+   "hybrid_features": null,
+   "seed": 0,
+   "cuda_graphs": true,
+   "kv_storage": "dense",
+   "random_halt_prob": 0.0,
+   "random_halt_pass": 1
+  },
+  "automode": {
+   "1": {
+    "mode": "ash",
+    "kv_policy": "fill",
+    "chunk": 4,
+    "thresholds": "fast"
+   },
+   "8": {
+    "mode": "ash",
+    "kv_policy": "fill",
+    "chunk": 4,
+    "thresholds": "fast"
+   }
+  }
+ }
+}

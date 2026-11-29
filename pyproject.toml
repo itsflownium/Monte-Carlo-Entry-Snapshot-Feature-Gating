@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ash-halting"
+version = "0.1.0"
+description = "Training-free per-token adaptive depth for looped transformers (Activation Snapshot Halting)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+dependencies = [
+  "torch>=2.4",
+  "numpy",
+  "pyyaml",
+]
+
+[project.optional-dependencies]
+# transformers is a per-model concern: each adapter declares its own supported range (see ash.adapters).
+hf = ["transformers>=4.54", "accelerate", "safetensors"]
+serve = ["fastapi", "uvicorn", "httpx"]
+eval = ["datasets", "matplotlib", "scipy", "scikit-learn"]
+dev = ["pytest"]
+
+[project.scripts]
+ash = "ash.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+ash = ["calibrations/*.json", "AGENTS.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "gpu: needs a CUDA GPU",
+  "real: downloads and runs a real model",
+]

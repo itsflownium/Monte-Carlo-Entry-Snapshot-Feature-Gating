@@ -1,0 +1,85 @@
+{
+ "model": "thinkingmachines/Inkling-2-Mini",
+ "runs": [
+  {
+   "passes": 3,
+   "prompt": "Water boils at 100 degrees Celsius because",
+   "free_gen_agree": 1.0,
+   "first_diff_step": null,
+   "eager_top2_gap_at_first_diff": null,
+   "tf_graph_vs_eager_maxdiff": 1.2896785736083984,
+   "tf_eager_vs_model_maxdiff": 1.382990837097168,
+   "tf_graph_vs_model_maxdiff": 1.382990837097168,
+   "tf_argmax_agree_graph_eager": 1.0,
+   "eager_text": " the vapor pressure of water is equal to the atmospheric pressure. If the atmospheric pressure is increased, the boiling point of",
+   "graph_text": " the vapor pressure of water is equal to the atmospheric pressure. If the atmospheric pressure is increased, the boiling point of"
+  },
+  {
+   "passes": 3,
+   "prompt": "The quick brown fox jumps over the lazy dog. In 1969, the first",
+   "free_gen_agree": 1.0,
+   "first_diff_step": null,
+   "eager_top2_gap_at_first_diff": null,
+   "tf_graph_vs_eager_maxdiff": 3.2422358989715576,
+   "tf_eager_vs_model_maxdiff": 4.747316837310791,
+   "tf_graph_vs_model_maxdiff": 4.095376014709473,
+   "tf_argmax_agree_graph_eager": 1.0,
+   "eager_text": " computer mouse was invented.\n\nThe quick brown fox jumps over the lazy dog. In 1969,",
+   "graph_text": " computer mouse was invented.\n\nThe quick brown fox jumps over the lazy dog. In 1969,"
+  },
+  {
+   "passes": 3,
+   "prompt": "def fibonacci(n):",
+   "free_gen_agree": 1.0,
+   "first_diff_step": null,
+   "eager_top2_gap_at_first_diff": null,
+   "tf_graph_vs_eager_maxdiff": 1.4312505722045898,
+   "tf_eager_vs_model_maxdiff": 2.536202907562256,
+   "tf_graph_vs_model_maxdiff": 1.809556484222412,
+   "tf_argmax_agree_graph_eager": 1.0,
+   "eager_text": "\n    if n <= 1:\n        return n\n    else:\n        return fibonacci(",
+   "graph_text": "\n    if n <= 1:\n        return n\n    else:\n        return fibonacci("
+  },
+  {
+   "passes": 5,
+   "prompt": "Water boils at 100 degrees Celsius because",
+   "free_gen_agree": 0.5,
+   "first_diff_step": 12,
+   "eager_top2_gap_at_first_diff": 0.06031036376953125,
+   "tf_graph_vs_eager_maxdiff": 3.8540613651275635,
+   "tf_eager_vs_model_maxdiff": 1.807672381401062,
+   "tf_graph_vs_model_maxdiff": 3.72076416015625,
+   "tf_argmax_agree_graph_eager": 0.9199999570846558,
+   "eager_text": " of the 100 degrees Celsius boiling point of water. The boiling point of water is 100 degrees Celsius at",
+   "graph_text": " of the 100 degrees Celsius boiling point of water.\n\nThe boiling point of water is 100 degrees Celsius"
+  },
+  {
+   "passes": 5,
+   "prompt": "The quick brown fox jumps over the lazy dog. In 1969, the first",
+   "free_gen_agree": 1.0,
+   "first_diff_step": null,
+   "eager_top2_gap_at_first_diff": null,
+   "tf_graph_vs_eager_maxdiff": 2.7691750526428223,
+   "tf_eager_vs_model_maxdiff": 2.805753707885742,
+   "tf_graph_vs_model_maxdiff": 3.7653961181640625,
+   "tf_argmax_agree_graph_eager": 1.0,
+   "eager_text": " fox jumped over the lazy dog. In 1970, the second fox jumped over the lazy dog",
+   "graph_text": " fox jumped over the lazy dog. In 1970, the second fox jumped over the lazy dog"
+  },
+  {
+   "passes": 5,
+   "prompt": "def fibonacci(n):",
+   "free_gen_agree": 1.0,
+   "first_diff_step": null,
+   "eager_top2_gap_at_first_diff": null,
+   "tf_graph_vs_eager_maxdiff": 4.177042007446289,
+   "tf_eager_vs_model_maxdiff": 3.4341671466827393,
+   "tf_graph_vs_model_maxdiff": 2.710819721221924,
+   "tf_argmax_agree_graph_eager": 1.0,
+   "eager_text": "\n    if n <= 1:\n        return n\n    else:\n        return fibonacci(",
+   "graph_text": "\n    if n <= 1:\n        return n\n    else:\n        return fibonacci("
+  }
+ ],
+ "verdict": "SUSPECT graph bug: graph-vs-eager diff is 2.1x the bf16 noise floor",
+ "worst_ratio_to_noise_floor": 2.132057448452257
+}
