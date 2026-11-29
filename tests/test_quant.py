@@ -101,3 +101,11 @@ def test_gguf_roundtrip_and_permutation_rules(tmp_path):
                           gguf.quants.dequantize(q, T)[perm])
     # columns break blocks: requantization introduces measurable error
     assert requantize_permute_error(W, np.random.permutation(W.shape[1])) > 0
+
+
+def test_collect_hessians_ignores_non_target_linears():
+    """Linears that are not quantization targets (gates, heads) must pass through untouched."""
+    from mcfg.quant.gptq import collect_hessians
+    net = torch.nn.Sequential(torch.nn.Linear(64, 64), torch.nn.Linear(64, 8)).to(DEV)
+    H = collect_hessians(net, lambda x: net(x), [torch.randn(16, 64, device=DEV)], ["0"])
+    assert set(H) == {"0"} and H["0"].shape == (64, 64)

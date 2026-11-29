@@ -201,8 +201,9 @@ def collect_hessians(model, forward_fn, prompts, names):
     orig = F.linear
 
     def linear(x, w, b=None):
-        name = by_ptr.get(w.data_ptr()) if w.shape == mods[by_ptr[w.data_ptr()]].weight.shape else None \
-            if w.data_ptr() in by_ptr else None
+        name = by_ptr.get(w.data_ptr())
+        if name is not None and w.shape != mods[name].weight.shape:
+            name = None  # a slice/view sharing the storage pointer, not the module's weight
         if name is not None:
             xf = x.detach().reshape(-1, x.shape[-1]).float()
             if name not in H:
