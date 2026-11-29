@@ -25,19 +25,22 @@ def evaluate(model, tok, cal, label):
         apply_calibration(ad, cal)
     eq = verify_equivalence(ad, passes=(1, 2), T=12, vocab=1000)
     mt = model_type_of(model)
-    P = default_gate_config(mt, name).max_passes
+    cfg = default_gate_config(mt, name)
+    # Capturing GPTQ dequantization keeps large temporary buffers for every recurrent pass.
+    if label == "gptq":
+        cfg.cuda_graphs = False
     ev = eval_texts(tok, per_source=3, max_len=160)
     nll = n = 0
-    gen = MCFGGenerator(ad, GateConfig(mode="off", max_passes=P))
+    gen = MCFGGenerator(ad, GateConfig(mode="off", max_passes=cfg.max_passes, cuda_graphs=cfg.cuda_graphs))
     for texts in ev.values():
         for ids in texts:
             pre = ids.shape[1] // 2
             lg, _ = teacher_forced_logits(gen, ids, prefix=pre)
             lp = torch.log_softmax(lg[:, :-1].float(), -1); tgt = ids[:, pre:]
             nll += -lp.gather(-1, tgt.unsqueeze(-1)).sum().item(); n += tgt.numel()
-    r = {"equivalence": eq, "ppl_full_depth": math.exp(nll / n)}
+    r = {"equivalence": eq, "ppl_full_depth": math.exp(nll / n), "decode_cuda_graphs": cfg.cuda_graphs}
     if cal is not None:
-        g = MCFGGenerator(ad, default_gate_config(mt, name), cal)
+        g = MCFGGenerator(ad, cfg, cal)
         ids = tok("The history of the Roman Empire", return_tensors="pt").input_ids.cuda()
         o = g.generate(ids, max_new_tokens=32)
         r["smoke"] = {"text": tok.decode(o.sequences[0, ids.shape[1]:]), "telemetry": o.telemetry.summary()}
