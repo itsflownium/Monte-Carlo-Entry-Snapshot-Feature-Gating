@@ -1,4 +1,4 @@
-"""Public entry point: ``mcfg.wrap(model) -> MCFGGenerator``."""
+"""Public entry point: ``ash.wrap(model) -> ASHGenerator``."""
 from __future__ import annotations
 
 from typing import Optional, Union
@@ -8,13 +8,13 @@ import torch
 from .adapters.base import LoopedAdapter
 from .calibration import apply_calibration, load_calibration
 from .config import GateConfig
-from .errors import MCFGError
+from .errors import ASHError
 from .spec import LoopSpec, resolve_adapter
-from .wrapper import Calibration, MCFGGenerator, Telemetry
+from .wrapper import Calibration, ASHGenerator, Telemetry
 
 
 @torch.no_grad()
-def teacher_forced_logits(gen: MCFGGenerator, ids: torch.Tensor, prefix: int = 1) -> torch.Tensor:
+def teacher_forced_logits(gen: ASHGenerator, ids: torch.Tensor, prefix: int = 1) -> torch.Tensor:
     """Run ids through the wrapper's own decode loop (prefill ``prefix`` tokens at full depth, then one
     token per step) and return logits for positions prefix-1 .. T-1: [B, T-prefix+1, V]."""
     base = gen.adapter
@@ -60,7 +60,7 @@ def verify_equivalence(adapter: LoopedAdapter, passes=(1, 2), T: int = 12, vocab
     report = {}
     low_prec = getattr(adapter, "dtype", torch.float32) in (torch.bfloat16, torch.float16)
     for P in passes:
-        gen = MCFGGenerator(adapter, GateConfig(mode="off", max_passes=P))
+        gen = ASHGenerator(adapter, GateConfig(mode="off", max_passes=P))
         got, _ = teacher_forced_logits(gen, ids, prefix=1)
         ref = adapter.reference_forward(ids, P)
         got, ref = got.float(), ref.float()
@@ -84,14 +84,14 @@ def verify_equivalence(adapter: LoopedAdapter, passes=(1, 2), T: int = 12, vocab
         report[P] = dict(max_abs_diff=diff, rel=diff / scale, greedy_agreement=agree,
                          confident_agreement=conf_agree, noise_floor=floor, ok=ok)
         if not ok:
-            raise MCFGError("EQUIVALENCE_MISMATCH",
+            raise ASHError("EQUIVALENCE_MISMATCH",
                             f"passes={P}: max |logit diff|={diff:.4g} (rel {diff / scale:.3g}), greedy agreement {agree:.3f}")
     return report
 
 
 def wrap(model, spec: Optional[LoopSpec] = None, config: Optional[GateConfig] = None,
          calibration: Union[None, str, Calibration] = None, verify: bool = True,
-         verify_passes=(1, 2)) -> MCFGGenerator:
+         verify_passes=(1, 2)) -> ASHGenerator:
     """Wrap a looped model. ``calibration`` may be a path, a Calibration, or None (gating then needs
     explicit thresholds, or use ``mode='off'``)."""
     adapter = resolve_adapter(model, spec)
@@ -105,4 +105,4 @@ def wrap(model, spec: Optional[LoopSpec] = None, config: Optional[GateConfig] = 
         cal = calibration
     if cal is not None and cal.permutations:
         apply_calibration(adapter, cal)
-    return MCFGGenerator(adapter, config or GateConfig(max_passes=adapter.default_passes), cal)
+    return ASHGenerator(adapter, config or GateConfig(max_passes=adapter.default_passes), cal)

@@ -1,4 +1,4 @@
-"""Build results/REPORT.md + PNG plots from everything in results/ and src/mcfg/calibrations/.
+"""Build results/REPORT.md + PNG plots from everything in results/ and src/ash/calibrations/.
 
   python evals/plot_results.py
 """
@@ -30,28 +30,28 @@ def load(pattern):
 
 
 short = lambda m: (m or "?").split("/")[-1]
-cals = {short(c["info"].get("model")): c for c in load("src/mcfg/calibrations/*.json")}
+cals = {short(c["info"].get("model")): c for c in load("src/ash/calibrations/*.json")}
 bench = {short(b["model"]): b for b in load(f"{R}/bench_*.json")}
 pilots = {short(p["model"]): p for p in load(f"{R}/pilot_*.json")}
 kvs = {short(k["model"]): k for k in load(f"{R}/kv_sanity_*.json")}
 quant = {short(q["model"]): q for q in load(f"{R}/quant_*.json")}
 serve = load(f"{R}/serve_*.json")
 tests = (load(f"{R}/tests.json") or [None])[0]
-md = ["# MCFG results", ""]
+md = ["# ASH results", ""]
 
 # ---------------------------------------------------------------- speed
 models = sorted(set(bench) | set(cals))
 if models:
     fig, ax = plt.subplots(figsize=(8, 0.9 + 0.75 * len(models)))
-    names = ["own generate()", "MCFG fixed depth", "MCFG best gated (batch 1)"]
-    md += ["## Decode speed (batch 1, ms/token)", "", "| model | own generate() | MCFG fixed depth | best gated | gated mode | auto-mode choice |",
+    names = ["own generate()", "ASH fixed depth", "ASH best gated (batch 1)"]
+    md += ["## Decode speed (batch 1, ms/token)", "", "| model | own generate() | ASH fixed depth | best gated | gated mode | auto-mode choice |",
            "|---|---|---|---|---|---|"]
     for i, m in enumerate(models):
         b = bench.get(m, {})
         res = (cals.get(m, {}).get("info", {}).get("automode") or {}).get("results", [])
         gated = [r for r in res if r["mode"] != "off" and r["ms_per_token"].get("1")]
         best = min(gated, key=lambda r: r["ms_per_token"]["1"]) if gated else None
-        vals = [b.get("hf_ms_per_token"), b.get("mcfg_off_ms_per_token"), best["ms_per_token"]["1"] if best else None]
+        vals = [b.get("hf_ms_per_token"), b.get("ash_off_ms_per_token", b.get("mcfg_off_ms_per_token")), best["ms_per_token"]["1"] if best else None]
         for j, v in enumerate(vals):
             if v:
                 ax.barh(i + (j - 1) * 0.26, v, height=0.24, color=S[j], label=names[j] if i == 0 else None)
@@ -94,17 +94,17 @@ if cals:
         ax.set_xlim(0.5, 1.0); ax.set_title(m, fontsize=10)
         md.append(f"- **{m}**: " + ", ".join(f"{k} {v:.3f}" for k, v in sorted(a.items(), key=lambda kv: -kv[1])))
     fig.tight_layout(); fig.savefig(f"{P}/auroc.png", dpi=150); plt.close(fig)
-    md += ["", "![auroc](plots/auroc.png)  (blue = MCFG signals, orange = baselines / model's own signals)", ""]
+    md += ["", "![auroc](plots/auroc.png)  (blue = ASH signals, orange = baselines / model's own signals)", ""]
 
 # ---------------------------------------------------------------- Checkpoint 2
 if pilots:
-    md += ["## Checkpoint 2: MCFG vs baselines at matched false-stop rate (out-of-sample)", "",
+    md += ["## Checkpoint 2: ASH vs baselines at matched false-stop rate (out-of-sample)", "",
            "Thresholds fit on the calibration pool; numbers measured on WikiText-103 test + GSM8K test + HumanEval.", ""]
     fig, axes = plt.subplots(1, len(pilots), figsize=(5 * len(pilots), 4.2), squeeze=False)
     for ax, (m, p) in zip(axes[0], pilots.items()):
         rows = []
         for vn, v in p["variants"].items():
-            for mode in ("mcfg", "hybrid"):
+            for mode in ("ash", "hybrid"):
                 if f"{mode}:balanced" in v:
                     r = v[f"{mode}:balanced"]; rows.append((f"{mode} ({vn})", r["cost_ratio"], r["false_halt"], True))
         for k, r in (p.get("baselines") or {}).items():
@@ -133,9 +133,9 @@ if kvs:
 
 # ---------------------------------------------------------------- Phase 2 / 3 / tests
 if serve:
-    md += ["## Phase 2: `mcfg serve` on real models", ""]
+    md += ["## Phase 2: `ash serve` on real models", ""]
     for s in serve:
-        u = (s.get("completion") or {}).get("usage", {}).get("mcfg", {})
+        u = (s.get("completion") or {}).get("usage", {}).get("ash", {})
         md.append(f"- **{short(s['model'])}**: {'OK' if s.get('ok') else 'FAILED ' + str(s.get('error'))} - completion, chat, streaming; "
                   f"mode {u.get('mode')}, {u.get('avg_passes')} passes/token")
     md.append("")

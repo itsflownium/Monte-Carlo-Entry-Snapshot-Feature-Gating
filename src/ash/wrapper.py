@@ -1,4 +1,4 @@
-"""MCFGGenerator: the gated decode loop.
+"""ASHGenerator: the gated decode loop.
 
 Prefill always runs at full depth (``max_passes``) so every per-pass cache slot exists for prompt
 tokens. Each decode step then runs the prelude once and loops the core; before pass p (p >=
@@ -31,10 +31,10 @@ STAGES = ("stage0", "entry", "mid", "max", "fixed")
 
 @dataclass
 class Calibration:
-    """Per-model calibration data produced by mcfg.calibration (loaded from JSON)."""
+    """Per-model calibration data produced by ash.calibration (loaded from JSON)."""
 
     rms: Dict[int, float] = field(default_factory=dict)          # core layer -> activation RMS
-    score: str = "ternary"                                        # snapshot score used by mode=mcfg
+    score: str = "ternary"                                        # snapshot score used by mode=ash
     score0: str = "state"                                         # stage-0 score
     hybrid: Optional[dict] = None                                 # HybridScorer dict for snapshot stage
     hybrid0: Optional[dict] = None                                # HybridScorer dict for stage 0
@@ -85,7 +85,7 @@ class GenerateOutput:
     logits: Optional[List[torch.Tensor]] = None
 
 
-class MCFGGenerator:
+class ASHGenerator:
     def __init__(self, adapter: LoopedAdapter, config: Optional[GateConfig] = None,
                  calibration: Optional[Calibration] = None):
         self.adapter = adapter
@@ -99,8 +99,8 @@ class MCFGGenerator:
                 adapter.snap_k[int(i)] = int(k)
         # thresholds: explicit config values win; otherwise take the calibrated ones for mode:preset
         from .config import Thresholds
-        if self.config.thresholds == Thresholds() and self.config.mode in ("mcfg", "hybrid", "stage0"):
-            key = f"{'mcfg' if self.config.mode == 'stage0' else self.config.mode}:{self.config.preset}"
+        if self.config.thresholds == Thresholds() and self.config.mode in ("ash", "hybrid", "stage0"):
+            key = f"{'ash' if self.config.mode == 'stage0' else self.config.mode}:{self.config.preset}"
             if key in self.calib.thresholds:
                 self.config.thresholds = Thresholds(**self.calib.thresholds[key])
 
@@ -512,8 +512,8 @@ class MCFGGenerator:
         return f
 
     def _fast_score_name(self) -> Optional[str]:
-        """Score computable by the fused kernel alone (dense snapshot, pure mcfg mode)."""
-        if self.config.mode != "mcfg" or self.adapter.is_moe or not self.use_kernel:
+        """Score computable by the fused kernel alone (dense snapshot, pure ash mode)."""
+        if self.config.mode != "ash" or self.adapter.is_moe or not self.use_kernel:
             return None
         name = self.calib.score if self.config.score == "auto" else self.config.score
         if name in ("ternary", "binary"):

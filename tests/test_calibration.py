@@ -3,10 +3,10 @@ import math
 import pytest
 import torch
 
-from mcfg.adapters.toy import ToyAdapter, make_toy
-from mcfg.calibration import Calibrator, apply_calibration, auroc, load_calibration, save_calibration
-from mcfg.config import GateConfig, PRESET_RECALL
-from mcfg.wrapper import MCFGGenerator
+from ash.adapters.toy import ToyAdapter, make_toy
+from ash.calibration import Calibrator, apply_calibration, auroc, load_calibration, save_calibration
+from ash.config import GateConfig, PRESET_RECALL
+from ash.wrapper import ASHGenerator
 
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
 
@@ -36,7 +36,7 @@ def test_calibration_pipeline_end_to_end(tmp_path, variant):
     for l, k in cal.snap_k.items():
         assert k % 32 == 0 or k == ad.mlp_width[l]
         assert k <= ad.mlp_width[l]
-    for mode in ("mcfg",):
+    for mode in ("ash",):
         for preset in PRESET_RECALL:
             th = cal.thresholds[f"{mode}:{preset}"]
             assert th["tau_high"] >= th["tau_low"]
@@ -45,7 +45,7 @@ def test_calibration_pipeline_end_to_end(tmp_path, variant):
             assert sim["false_halt"] <= 1 - PRESET_RECALL[preset] + 1e-6 or sim["avg_passes"] == 4.0
     # stricter presets never halt more than looser ones (in simulation)
     sims = cal.info["sim"]
-    assert sims["mcfg:conservative"]["avg_passes"] >= sims["mcfg:fast"]["avg_passes"] - 1e-6
+    assert sims["ash:conservative"]["avg_passes"] >= sims["ash:fast"]["avg_passes"] - 1e-6
     # save / load / apply onto a fresh copy reproduces the permuted model
     path = tmp_path / "cal.json"
     save_calibration(cal, str(path))
@@ -59,7 +59,7 @@ def test_calibration_pipeline_end_to_end(tmp_path, variant):
         else:
             assert torch.equal(model.core[l].w_up.weight, fresh.core[l].w_up.weight)
     # and the generator runs with the calibration (balanced preset)
-    gen = MCFGGenerator(ad2, GateConfig(max_passes=4, min_passes=1), cal2)
+    gen = ASHGenerator(ad2, GateConfig(max_passes=4, min_passes=1), cal2)
     out = gen.generate(ids, max_new_tokens=8)
     assert out.sequences.shape == (2, 18)
     s = out.telemetry.summary()
@@ -74,7 +74,7 @@ def test_hybrid_mode_runs_and_is_deterministic():
     cal_b = Calibrator(ToyAdapter(make_toy("toy-tiny", device=DEV)), cfg).run(_prompts(model.cfg.vocab))
     assert cal.hybrid is not None
     assert cal.hybrid["weights"] == pytest.approx(cal_b.hybrid["weights"], rel=1e-4, abs=1e-5)
-    gen = MCFGGenerator(ad, GateConfig(mode="hybrid", max_passes=4, min_passes=1), cal)
+    gen = ASHGenerator(ad, GateConfig(mode="hybrid", max_passes=4, min_passes=1), cal)
     ids = torch.randint(0, model.cfg.vocab, (2, 10), device=DEV)
     out = gen.generate(ids, max_new_tokens=6)
     assert out.sequences.shape == (2, 16)

@@ -2,14 +2,14 @@
 from __future__ import annotations
 
 
-class MCFGError(RuntimeError):
+class ASHError(RuntimeError):
     CODES = {
-        "NOT_LOOPED": "This model does not reuse a core block across passes; MCFG only supports looped / recurrent-depth models.",
+        "NOT_LOOPED": "This model does not reuse a core block across passes; ASH only supports looped / recurrent-depth models.",
         "AUTODETECT_FAILED": "Could not resolve the model layout automatically; pass a LoopSpec (see AGENTS.md).",
         "EQUIVALENCE_MISMATCH": "The wrapper's fixed-depth output differs from the model's own forward; fix the LoopSpec/step_fn.",
         "TRANSFORMERS_VERSION": "The installed transformers version is outside the adapter's supported range.",
         "NO_GPU": "No CUDA GPU detected.",
-        "CALIBRATION_MISSING": "No calibration found for this model; run `mcfg calibrate`.",
+        "CALIBRATION_MISSING": "No calibration found for this model; run `ash calibrate`.",
         "GUARDRAIL": "Refusing an expensive or outward-facing action without the matching explicit flag.",
     }
 

@@ -1,6 +1,6 @@
 """GPTQ support: quantization (Frantar et al., 2022), standard int4 packing, a QuantLinear that the
 adapters can use unchanged, exact permutation of *already packed* GPTQ weights, and
-``mcfg export --format gptq`` (permute first, then quantize).
+``ash export --format gptq`` (permute first, then quantize).
 
 Layout (AutoGPTQ convention, W = [out, in]):
   qweight [in/8, out] int32   -- 8 x 4-bit codes packed along the input dim
@@ -139,7 +139,7 @@ class QuantLinear(nn.Module):
 
     @property
     def weight(self):
-        from mcfg.kernels.gptq_dequant import available, dequantize_fast
+        from ash.kernels.gptq_dequant import available, dequantize_fast
         if available(self.qweight):  # one Triton pass, bit-identical to the reference path below
             return dequantize_fast(self.qweight, self.qzeros, self.scales, self.g_idx, self.dtype_)
         return dequantize(self.qweight, self.qzeros, self.scales, self.g_idx).to(self.dtype_)
@@ -259,16 +259,16 @@ def export_gptq(model_name, output, calibration=None, bits=4, say=print, n_promp
     from ..calibration import apply_calibration, load_calibration, save_calibration
     from ..cli import bundled_calibration
     from ..data import calibration_prompts
-    from ..errors import MCFGError
+    from ..errors import ASHError
     from ..loading import load_model, model_type_of
     from ..spec import resolve_adapter
     if bits != 4:
-        raise MCFGError("GUARDRAIL", "only 4-bit GPTQ is supported", "use --bits 4")
+        raise ASHError("GUARDRAIL", "only 4-bit GPTQ is supported", "use --bits 4")
     model, tok = load_model(model_name)
     mt = model_type_of(model)
     if mt == "inkling2_loop":
-        raise MCFGError("GUARDRAIL", "TML varloop already ships NVFP4/MXFP8 expert weights (stacked expert tensors, not "
-                        "Linear layers); GPTQ re-quantization is not supported for it", "use the original checkpoint")
+        raise ASHError("GUARDRAIL", "inkling2_loop models (TML varloop, Inkling 2 Mini) already ship NVFP4/MXFP8 expert weights (stacked expert tensors, not "
+                        "Linear layers); GPTQ re-quantization is not supported for them", "use the original checkpoint")
     ad = resolve_adapter(model)
     cal_path = calibration or bundled_calibration(model_name)
     cal = load_calibration(cal_path) if cal_path else None
@@ -285,16 +285,16 @@ def export_gptq(model_name, output, calibration=None, bits=4, say=print, n_promp
     tok.save_pretrained(output)
     with open(os.path.join(output, "quantize_config.json"), "w") as f:
         json.dump({"bits": 4, "group_size": 128, "desc_act": False, "sym": False, "format": "gptq",
-                   "quantized_modules": names, "source_model": model_name, "mcfg_permuted": cal is not None}, f, indent=1)
+                   "quantized_modules": names, "source_model": model_name, "ash_permuted": cal is not None}, f, indent=1)
     if cal is not None:
         cal.info["permutations_applied"] = True
-        save_calibration(cal, os.path.join(output, "mcfg_calibration.json"))
+        save_calibration(cal, os.path.join(output, "ash_calibration.json"))
     say(f"  wrote {output}")
     return output
 
 
 def load_gptq(path, device="cuda", dtype=torch.bfloat16):
-    """Load an MCFG GPTQ export: modules listed in quantize_config.json become QuantLinear."""
+    """Load an ASH GPTQ export: modules listed in quantize_config.json become QuantLinear."""
     from safetensors.torch import load_file
     from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
     qc = json.load(open(os.path.join(path, "quantize_config.json")))

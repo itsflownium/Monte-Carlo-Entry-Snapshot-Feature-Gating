@@ -2,12 +2,12 @@
 import pytest
 import torch
 
-from mcfg.adapters.toy import ToyAdapter, make_toy
-from mcfg.config import GateConfig, Thresholds
-from mcfg.gate import fire_state, snapshot_scores
-from mcfg.adapters.base import SnapAct
-from mcfg.permutation import build_order, round_k
-from mcfg.wrapper import MCFGGenerator, Telemetry
+from ash.adapters.toy import ToyAdapter, make_toy
+from ash.config import GateConfig, Thresholds
+from ash.gate import fire_state, snapshot_scores
+from ash.adapters.base import SnapAct
+from ash.permutation import build_order, round_k
+from ash.wrapper import ASHGenerator, Telemetry
 
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
 NEG, POS = float("-inf"), float("inf")
@@ -21,7 +21,7 @@ def _setup(variant, k_frac=0.25, P=4, **gk):
     for i in range(ad.n_core):
         ad.snap_k[i] = round_k(ad.mlp_width[i], k_frac, 32)
     gk.setdefault("min_passes", 1)
-    cfg = GateConfig(mode="mcfg", max_passes=P, **gk)
+    cfg = GateConfig(mode="ash", max_passes=P, **gk)
     return model, ad, cfg
 
 
@@ -29,10 +29,10 @@ def _setup(variant, k_frac=0.25, P=4, **gk):
 def test_forced_proceed_matches_reference(variant):
     """Snapshot every pass (entry + mid), never halt -> identical to fixed full depth."""
     model, ad, cfg = _setup(variant, thresholds=Thresholds(NEG, NEG, POS, NEG))
-    gen = MCFGGenerator(ad, cfg)
+    gen = ASHGenerator(ad, cfg)
     ids = torch.randint(0, model.cfg.vocab, (2, 7), device=DEV)
     out = gen.generate(ids, max_new_tokens=6)
-    ref_gen = MCFGGenerator(ad, GateConfig(mode="off", max_passes=cfg.max_passes))
+    ref_gen = ASHGenerator(ad, GateConfig(mode="off", max_passes=cfg.max_passes))
     ref = ref_gen.generate(ids, max_new_tokens=6)
     assert torch.equal(out.sequences, ref.sequences)
     ref_logits = ad.reference_forward(out.sequences[:, :-1], cfg.max_passes)
@@ -50,7 +50,7 @@ def test_forced_halt_cache_rollback(variant, stage, policy):
     model, ad, cfg = _setup(variant, thresholds=th, min_passes=2, kv_policy=policy, use_stage0=False)
     if ad.n_core < 2 and stage == "mid":
         pytest.skip("needs >= 2 core layers")
-    gen = MCFGGenerator(ad, cfg)
+    gen = ASHGenerator(ad, cfg)
     B, T0, P, L = 2, 5, cfg.max_passes, ad.n_core
     ids = torch.randint(0, model.cfg.vocab, (B, T0), device=DEV)
     cache = ad.new_cache(B, T0 + 4, P)
@@ -101,7 +101,7 @@ def test_forced_halt_cache_rollback(variant, stage, policy):
 
 def test_halting_reduces_flops_and_passes():
     model, ad, cfg = _setup({}, thresholds=Thresholds(NEG, POS, POS, NEG), min_passes=1)
-    gen = MCFGGenerator(ad, cfg)
+    gen = ASHGenerator(ad, cfg)
     ids = torch.randint(0, model.cfg.vocab, (3, 6), device=DEV)
     out = gen.generate(ids, max_new_tokens=5)
     s = out.telemetry.summary()
@@ -114,7 +114,7 @@ def test_mixed_halting_rows_are_independent():
     must produce exactly the fixed-depth tokens while another row halts."""
     model, ad, cfg = _setup({}, min_passes=1, use_stage0=False, use_mid=False)
     ids = torch.randint(0, model.cfg.vocab, (2, 6), device=DEV)
-    gen = MCFGGenerator(ad, cfg)
+    gen = ASHGenerator(ad, cfg)
     # monkeypatch the score: row 0 always quiet, row 1 always busy
     def fake_score(feats, stage):
         n = feats["delta"].shape[0]
@@ -122,7 +122,7 @@ def test_mixed_halting_rows_are_independent():
     gen._score = fake_score
     gen.config.thresholds = Thresholds(NEG, 0.0, POS, NEG)
     out = gen.generate(ids, max_new_tokens=6)
-    ref = MCFGGenerator(ad, GateConfig(mode="off", max_passes=cfg.max_passes)).generate(ids[1:], max_new_tokens=6)
+    ref = ASHGenerator(ad, GateConfig(mode="off", max_passes=cfg.max_passes)).generate(ids[1:], max_new_tokens=6)
     # row 1 never halts; but it attends to its own cache only -> identical to solo fixed depth
     assert torch.equal(out.sequences[1], ref.sequences[0])
     assert all(r[0] == 1 for r in out.telemetry.passes)
@@ -149,7 +149,7 @@ def test_moe_new_expert_prev_is_zero():
 
 
 def test_permutation_is_exact():
-    from mcfg.permutation import permute_dense_, permute_moe_
+    from ash.permutation import permute_dense_, permute_moe_
     for variant in [dict(), dict(n_experts=4, top_k=2, d_expert=64), dict(act="relu")]:
         model = make_toy("toy-tiny", device=DEV, **variant)
         ad = ToyAdapter(model)

@@ -1,8 +1,8 @@
-"""Checkpoint 2: does MCFG novelty beat cheap baselines? (out-of-sample, matched false-stop rate)
+"""Checkpoint 2: does ASH novelty beat cheap baselines? (out-of-sample, matched false-stop rate)
 
 For one model:
   variants   importance-sampled snapshot (default, r~0.1), uniform-sampled (sentinel_ratio=0), exact (r=1.0)
-  methods    MCFG cascade (mcfg, hybrid) per variant; every single-score baseline (see mcfg.baselines)
+  methods    ASH cascade (ash, hybrid) per variant; every single-score baseline (see ash.baselines)
 Thresholds are fit on the calibration pool; false-stop rate, compute and passes are measured on
 benchmark texts (WikiText-103 test, GSM8K test, HumanEval) that never touch calibration.
 
@@ -10,13 +10,13 @@ benchmark texts (WikiText-103 test, GSM8K test, HumanEval) that never touch cali
 """
 import argparse, copy, json, math, os, sys, time
 import torch
-from mcfg.baselines import compare
-from mcfg.calibration import Calibrator, auroc
-from mcfg.config import PRESET_RECALL
-from mcfg.data import calibration_prompts, eval_texts
-from mcfg.gate import HybridScorer
-from mcfg.loading import default_gate_config, load_model, model_type_of
-from mcfg.spec import resolve_adapter
+from ash.baselines import compare
+from ash.calibration import Calibrator, auroc
+from ash.config import PRESET_RECALL
+from ash.data import calibration_prompts, eval_texts
+from ash.gate import HybridScorer
+from ash.loading import default_gate_config, load_model, model_type_of
+from ash.spec import resolve_adapter
 
 ap = argparse.ArgumentParser()
 ap.add_argument("model"); ap.add_argument("--out", required=True)
@@ -28,8 +28,8 @@ t0 = time.time()
 log = lambda *a: print(f"[{time.time()-t0:.0f}s]", *a, flush=True)
 
 
-def mcfg_scores(data, cal, calib, mode):
-    if mode == "mcfg":
+def ash_scores(data, cal, calib, mode):
+    if mode == "ash":
         s1 = data["entry_" + cal.score]
         sm = data.get("mid_" + cal.score) if calib.mid is not None else None
         s0 = data["state"] if cal.score0 == "state" else data["s0_" + cal.score0]
@@ -80,10 +80,10 @@ for vname in args.variants.split(","):
     v = {"score": cal.score, "score0": cal.score0, "snap_k": cal.snap_k, "auroc_cal": cal.info["auroc"],
          "auroc_eval": {k[6:]: auroc(data_ev[k][:, lo:], still[:, lo:].bool()) for k in data_ev if k.startswith("entry_")},
          "still_rate_eval": still.mean(0).tolist(), "n_eval_tokens": int(still.shape[0])}
-    for mode in ("mcfg", "hybrid"):
+    for mode in ("ash", "hybrid"):
         if mode == "hybrid" and cal.hybrid is None:
             continue
-        s0, s1, sm = mcfg_scores(data_ev, cal, calib, mode)
+        s0, s1, sm = ash_scores(data_ev, cal, calib, mode)
         for preset in PRESET_RECALL:
             th = cal.thresholds[f"{mode}:{preset}"]
             t = torch.tensor([[th["tau_0"], th["tau_low"], th["tau_high"], th["tau_mid"]]], device=s1.device)

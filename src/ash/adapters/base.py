@@ -1,4 +1,4 @@
-"""Adapter protocol: how the MCFG wrapper drives a looped model one pass / one layer at a time.
+"""Adapter protocol: how the ASH wrapper drives a looped model one pass / one layer at a time.
 
 An adapter exposes a looped model as:  prelude -> (pass_input -> core layers) x passes -> coda.
 Every core layer can run in three ways:
@@ -148,5 +148,5 @@ class LoopedAdapter(abc.ABC):
         raise NotImplementedError
 
     def mlp_handles(self) -> Dict[int, Any]:
-        """Core layer -> object accepted by mcfg.permutation.permute_layer()."""
+        """Core layer -> object accepted by ash.permutation.permute_layer()."""
         return {}

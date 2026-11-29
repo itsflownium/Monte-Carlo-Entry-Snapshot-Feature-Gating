@@ -1,10 +1,10 @@
-"""``mcfg`` command line: doctor | init | inspect | calibrate | serve | export | mcp.
+"""``ash`` command line: doctor | init | inspect | calibrate | serve | export | mcp.
 
 Every command accepts ``--json`` (one machine-readable JSON object on stdout) and ``--yes`` (never
 prompt). Guardrails for unattended (agent) use: nothing downloads large weights without
 ``--allow-download``, the server binds 127.0.0.1 unless ``--host`` is given explicitly, and long
-calibration only runs via ``mcfg calibrate`` or ``mcfg init --calibrate``. Errors are reported with a
-stable code (see mcfg.errors) and a hint.
+calibration only runs via ``ash calibrate`` or ``ash init --calibrate``. Errors are reported with a
+stable code (see ash.errors) and a hint.
 """
 from __future__ import annotations
 
@@ -15,10 +15,10 @@ import shutil
 import sys
 from typing import Optional
 
-from .errors import MCFGError
+from .errors import ASHError
 
 SUPPORTED = {
-    "inkling2_loop": ("thinkingmachines/TML-d24-varloop-research", ">=5.24"),
+    "inkling2_loop": ("thinkingmachines/TML-d24-varloop-research, thinkingmachines/Inkling-2-Mini", ">=5.24"),
     "ouro": ("ByteDance/Ouro-1.4B-Thinking, ByteDance/Ouro-2.6B-Thinking", "<4.56"),
     "huginn_raven": ("tomg-group-umd/huginn-0125", "<4.56"),
 }
@@ -41,7 +41,7 @@ class Out:
             print(json.dumps(self.data, default=str))
         return 0 if ok else 1
 
-    def error(self, err: MCFGError):
+    def error(self, err: ASHError):
         if self.json:
             print(json.dumps({"ok": False, **err.to_dict()}))
         else:
@@ -81,7 +81,7 @@ def _require_download(args, model_name):
         return
     if args.allow_download or _confirm(args, f"{model_name} is not downloaded yet. Download it now?"):
         return
-    raise MCFGError("GUARDRAIL", f"{model_name} is not in the local cache",
+    raise ASHError("GUARDRAIL", f"{model_name} is not in the local cache",
                     "re-run with --allow-download (downloads the model weights from the Hugging Face Hub)")
 
 
@@ -93,14 +93,14 @@ def cmd_doctor(args, out: Out):
         checks.append({"check": name, "ok": ok, "detail": detail, **({"error": code, "hint": hint} if not ok and code else {})})
         out.say(f"  [{'ok' if ok else '!!'}] {name}: {detail}" + (f"  -> {hint}" if not ok and hint else ""))
 
-    out.say("mcfg doctor")
+    out.say("ash doctor")
     add("python", sys.version_info >= (3, 10), sys.version.split()[0])
     try:
         import torch
         add("torch", True, torch.__version__)
         cuda = torch.cuda.is_available()
         add("cuda gpu", cuda, torch.cuda.get_device_name(0) if cuda else "none", "NO_GPU",
-            "MCFG runs looped models on a CUDA GPU")
+            "ASH runs looped models on a CUDA GPU")
         if cuda:
             free, total = torch.cuda.mem_get_info()
             add("gpu memory", True, f"{total / 1e9:.0f} GB total, {free / 1e9:.0f} GB free")
@@ -121,7 +121,7 @@ def cmd_doctor(args, out: Out):
                 for fam, (_, spec) in SUPPORTED.items()]
         add("transformers", True, f"{transformers.__version__}; " + ", ".join(fams))
     except Exception:
-        add("transformers", False, "not installed", "TRANSFORMERS_VERSION", "pip install 'mcfg[hf]'")
+        add("transformers", False, "not installed", "TRANSFORMERS_VERSION", "pip install 'ash[hf]'")
     du = shutil.disk_usage(os.path.expanduser("~"))
     add("disk", du.free > 60e9, f"{du.free / 1e9:.0f} GB free", "GUARDRAIL" if du.free <= 60e9 else None,
         "the supported checkpoints need up to ~60 GB")
@@ -202,7 +202,7 @@ def cmd_init(args, out: Out):
     with contextlib.redirect_stdout(io.StringIO()):
         cmd_doctor(args, d)
     if not d.data.get("ok"):
-        raise MCFGError("NO_GPU", "environment check failed", "run `mcfg doctor` for details")
+        raise ASHError("NO_GPU", "environment check failed", "run `ash doctor` for details")
     out.say("2/4 model + equivalence check")
     model, tok, mt, ad, rep = _load_and_wrap(args, out)
     out.say("3/4 calibration")
@@ -216,16 +216,16 @@ def cmd_init(args, out: Out):
                 cmd_calibrate(args, sub)
             cal = args.out
         else:
-            raise MCFGError("CALIBRATION_MISSING", f"no calibration for {args.model}",
-                            "re-run with --calibrate, or run `mcfg calibrate MODEL`")
-    out.say("4/4 writing mcfg.yaml")
+            raise ASHError("CALIBRATION_MISSING", f"no calibration for {args.model}",
+                            "re-run with --calibrate, or run `ash calibrate MODEL`")
+    out.say("4/4 writing ash.yaml")
     cfg = default_gate_config(mt, args.model, preset=args.preset)
     conf = {"model": args.model, "family": mt, "calibration": os.path.abspath(cal), "preset": args.preset,
             "mode": "auto", "gate": {k: getattr(cfg, k) for k in ("min_passes", "max_passes", "kv_policy", "cuda_graphs")},
             "server": {"host": "127.0.0.1", "port": 8000}, "equivalence": rep}
     with open(args.config, "w") as f:
         yaml.safe_dump(json.loads(json.dumps(conf, default=str)), f, sort_keys=False)
-    out.say(f"wrote {args.config}. Start the server with:  mcfg serve --config {args.config}")
+    out.say(f"wrote {args.config}. Start the server with:  ash serve --config {args.config}")
     return out.done(True, config=os.path.abspath(args.config), calibration=os.path.abspath(cal))
 
 
@@ -234,14 +234,14 @@ def cmd_serve(args, out: Out):
     from .calibration import load_calibration
     from .loading import default_gate_config
     from .server import serve
-    from .wrapper import MCFGGenerator
+    from .wrapper import ASHGenerator
     conf = {}
     if args.config:
         with open(args.config) as f:
             conf = yaml.safe_load(f)
         args.model = args.model or conf["model"]
     if not args.model:
-        raise MCFGError("AUTODETECT_FAILED", "no model given", "pass MODEL or --config mcfg.yaml")
+        raise ASHError("AUTODETECT_FAILED", "no model given", "pass MODEL or --config ash.yaml")
     host = args.host or conf.get("server", {}).get("host", "127.0.0.1")
     port = args.port or conf.get("server", {}).get("port", 8000)
     model, tok, mt, ad, _ = _load_and_wrap(args, out, verify=not args.no_verify)
@@ -255,7 +255,7 @@ def cmd_serve(args, out: Out):
     if cal is None:
         cfg.mode = "off"
         out.say("no calibration: serving at fixed depth (mode=off)")
-    gen = MCFGGenerator(ad, cfg, cal)
+    gen = ASHGenerator(ad, cfg, cal)
     out.say(f"serving {args.model} on http://{host}:{port}/v1 (OpenAI-compatible)")
     serve(gen, tok, args.model, host=host, port=port, automode=(cal.info.get("automode") if cal else None))
     return 0
@@ -281,7 +281,7 @@ def build_parser():
     common.add_argument("--json", action="store_true", help="machine-readable JSON output")
     common.add_argument("--yes", "-y", action="store_true", help="never prompt (unattended / agent use)")
     common.add_argument("--allow-download", action="store_true", help="allow downloading model weights")
-    p = argparse.ArgumentParser(prog="mcfg", description=__doc__.splitlines()[0], parents=[common])
+    p = argparse.ArgumentParser(prog="ash", description=__doc__.splitlines()[0], parents=[common])
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("doctor", parents=[common], help="check GPU, CUDA, PyTorch, transformers, disk, HF login")
     s = sub.add_parser("inspect", parents=[common], help="detect the model layout and verify equivalence")
@@ -289,10 +289,10 @@ def build_parser():
     s = sub.add_parser("calibrate", parents=[common], help="calibrate thresholds + auto mode (GPU minutes)")
     s.add_argument("model"); s.add_argument("--n", type=int, default=36); s.add_argument("--len", type=int, default=384)
     s.add_argument("--n-min", type=int, default=2000); s.add_argument("--out")
-    s = sub.add_parser("init", parents=[common], help="guided setup -> mcfg.yaml")
+    s = sub.add_parser("init", parents=[common], help="guided setup -> ash.yaml")
     s.add_argument("model"); s.add_argument("--preset", default="balanced", choices=["conservative", "balanced", "fast"])
     s.add_argument("--calibrate", action="store_true", help="calibrate if no bundled calibration exists")
-    s.add_argument("--config", default="mcfg.yaml"); s.add_argument("--calibration-out")
+    s.add_argument("--config", default="ash.yaml"); s.add_argument("--calibration-out")
     s.add_argument("--n", type=int, default=36); s.add_argument("--len", type=int, default=384)
     s.add_argument("--n-min", type=int, default=2000)
     s = sub.add_parser("serve", parents=[common], help="OpenAI-compatible server")
@@ -314,7 +314,7 @@ def main(argv=None):
           "serve": cmd_serve, "export": cmd_export, "mcp": cmd_mcp}[args.cmd]
     try:
         return fn(args, out)
-    except MCFGError as e:
+    except ASHError as e:
         return out.error(e)
 
 

@@ -1,9 +1,9 @@
 """GGUF support: permute-then-quantize export and a dequantizing loader.
 
 llama.cpp cannot run these looped architectures (no graph support for their loops), so GGUF here is a
-storage / interchange format: the loader dequantizes into a normal PyTorch model that MCFG wraps.
+storage / interchange format: the loader dequantizes into a normal PyTorch model that ASH wraps.
 * Export writes Q8_0 (default) or Q4_0 blocks (32 values along the input dim of each weight row) for
-  2-D weights, F16 for the rest, with the MCFG calibration embedded. Permutation happens *before*
+  2-D weights, F16 for the rest, with the ASH calibration embedded. Permutation happens *before*
   quantization, so the stored model is exactly the quantization of the permuted model.
 * Loading dequantizes any type the ``gguf`` package can read (incl. third-party K-quants).
 * Permuting an already quantized GGUF weight: reordering gate/up *rows* moves whole blocks (exact);
@@ -41,19 +41,24 @@ def export_gguf(model_name, output, calibration=None, qtype="Q8_0", say=print):
     qt = getattr(T, qtype)
     model, tok = load_model(model_name)
     mt = model_type_of(model)
+    if mt == "inkling2_loop":
+        from ..errors import ASHError
+        raise ASHError("GUARDRAIL", "inkling2_loop models (TML varloop, Inkling 2 Mini) already ship NVFP4/MXFP8 expert "
+                        "weights; re-quantizing them to GGUF would stack a second 4-bit error (and Q8_0 would be "
+                        "larger than the original)", "use the original checkpoint")
     ad = resolve_adapter(model)
     cal_path = calibration or bundled_calibration(model_name)
     cal = load_calibration(cal_path) if cal_path else None
     if cal is not None:
         say("  permuting MLP units with the calibration's order (before quantizing)")
         apply_calibration(ad, cal)
-    meta = {"mcfg.source_model": model_name, "mcfg.model_type": mt,
-            "mcfg.config": json.dumps(model.config.to_dict(), default=str)}
+    meta = {"ash.source_model": model_name, "ash.model_type": mt,
+            "ash.config": json.dumps(model.config.to_dict(), default=str)}
     if cal is not None:
         from dataclasses import asdict
         d = asdict(cal)
         d["info"] = dict(d["info"], permutations_applied=True)
-        meta["mcfg.calibration"] = json.dumps(d, default=str)
+        meta["ash.calibration"] = json.dumps(d, default=str)
     output, n_q = write_gguf(model.state_dict(), output, meta, qtype)
     say(f"  wrote {output} ({n_q} tensors as {qtype})")
     return output
@@ -66,7 +71,7 @@ def write_gguf(state_dict, output, meta: dict, qtype="Q8_0"):
     if not output.endswith(".gguf"):
         output = output + ".gguf"
     os.makedirs(os.path.dirname(os.path.abspath(output)), exist_ok=True)
-    w = gguf.GGUFWriter(output, arch="mcfg")
+    w = gguf.GGUFWriter(output, arch="ash")
     for k, v in meta.items():
         w.add_string(k, v)
     names, n_q = {}, 0
@@ -79,7 +84,7 @@ def write_gguf(state_dict, output, meta: dict, qtype="Q8_0"):
             n_q += 1
         else:
             w.add_tensor(short, arr.astype(np.float16))
-    w.add_string("mcfg.names", json.dumps(names))
+    w.add_string("ash.names", json.dumps(names))
     w.write_header_to_file()
     w.write_kv_data_to_file()
     w.write_tensors_to_file()
@@ -93,9 +98,9 @@ def read_gguf(path):
     r = gguf.GGUFReader(path)
     meta = {}
     for k, f in r.fields.items():
-        if k.startswith("mcfg."):
-            meta[k] = bytes(f.parts[f.data[0]]).decode()
-    names = json.loads(meta.get("mcfg.names", "{}"))
+        if k.startswith(("ash.", "mcfg.")):  # "mcfg." = files exported before the rename to ASH
+            meta["ash." + k.split(".", 1)[1]] = bytes(f.parts[f.data[0]]).decode()
+    names = json.loads(meta.get("ash.names", "{}"))
     tensors = {}
     for t in r.tensors:
         data = gguf.quants.dequantize(t.data, t.tensor_type)
@@ -105,11 +110,11 @@ def read_gguf(path):
 
 
 def load_gguf(path, device="cuda", dtype=torch.bfloat16):
-    """Rebuild the model from an MCFG GGUF file (weights dequantized to ``dtype``)."""
+    """Rebuild the model from an ASH GGUF file (weights dequantized to ``dtype``)."""
     from transformers import AutoConfig, AutoTokenizer
     meta, tensors = read_gguf(path)
-    src = meta["mcfg.source_model"]
-    mt = meta["mcfg.model_type"]
+    src = meta["ash.source_model"]
+    mt = meta["ash.model_type"]
     cfg = AutoConfig.from_pretrained(src, trust_remote_code=True)
     with torch.device(device):
         if mt == "inkling2_loop":
@@ -127,9 +132,10 @@ def load_gguf(path, device="cuda", dtype=torch.bfloat16):
     if missing:
         raise RuntimeError(f"GGUF load: missing tensors {missing[:5]}")
     cal = None
-    if "mcfg.calibration" in meta:
+    if "ash.calibration" in meta:
         from ..wrapper import Calibration
-        d = json.loads(meta["mcfg.calibration"])
+        from ..calibration import upgrade_legacy_names
+        d = upgrade_legacy_names(json.loads(meta["ash.calibration"]))
         for key in ("rms", "permutations", "snap_k"):
             d[key] = {int(k): v for k, v in d[key].items()}
         cal = Calibration(**d)

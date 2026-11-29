@@ -192,7 +192,7 @@ class PassKVCache:
 import contextlib
 import contextvars
 
-_STORAGE = contextvars.ContextVar("mcfg_kv_storage", default="dense")
+_STORAGE = contextvars.ContextVar("ash_kv_storage", default="dense")
 
 
 @contextlib.contextmanager

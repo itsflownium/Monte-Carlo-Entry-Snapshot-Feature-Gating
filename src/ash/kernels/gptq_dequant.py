@@ -1,6 +1,6 @@
 """Single-pass GPTQ int4 dequantization (Triton).
 
-Produces exactly what ``mcfg.quant.gptq.dequantize(...).to(dtype)`` produces, bit for bit:
+Produces exactly what ``ash.quant.gptq.dequantize(...).to(dtype)`` produces, bit for bit:
     W[o, i] = cast_dtype(cast_fp16((code[i, o] - zero[g_idx[i], o]) * scale[g_idx[i], o]))   (fp32 math)
 but in one kernel that reads the packed int4 weights once and writes W [out, in] directly, instead of
 ~10 int64/fp32 PyTorch ops with full-size temporaries per call. Model outputs are unchanged.

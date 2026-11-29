@@ -2,8 +2,8 @@ import pytest
 import torch
 import torch.nn.functional as F
 
-from mcfg.kernels.moe_gemv import expert_gemv
-from mcfg.mlp import MoEMLP, act_swiglu, make_softcapped_swiglu
+from ash.kernels.moe_gemv import expert_gemv
+from ash.mlp import MoEMLP, act_swiglu, make_softcapped_swiglu
 
 pytestmark = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
 

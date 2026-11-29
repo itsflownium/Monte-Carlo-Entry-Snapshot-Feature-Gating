@@ -15,7 +15,7 @@ Baselines (cost per check in parentheses):
 * ``b_entropy_diff``   |H_p - H_{p-1}|  (Huginn "entropy-diff")           (coda + LM head)
 * ``b_unconf``         1 - max prob (coda confidence)                     (coda + LM head)
 * ``b_argmax_changed`` argmax changed since last pass (Huginn "argmax-stability", 1-step) (coda + LM head)
-MCFG methods use their calibrated cascade (stage 0 -> entry -> mid) through Calibrator.simulate.
+ASH methods use their calibrated cascade (stage 0 -> entry -> mid) through Calibrator.simulate.
 """
 from __future__ import annotations
 

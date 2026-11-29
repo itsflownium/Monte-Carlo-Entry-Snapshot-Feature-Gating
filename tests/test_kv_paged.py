@@ -1,10 +1,10 @@
 import pytest
 import torch
 
-from mcfg.adapters.toy import ToyAdapter, make_toy
-from mcfg.config import GateConfig, Thresholds
-from mcfg.kv_carry import IndexedPassKVCache, PassKVCache, kv_storage
-from mcfg.wrapper import MCFGGenerator
+from ash.adapters.toy import ToyAdapter, make_toy
+from ash.config import GateConfig, Thresholds
+from ash.kv_carry import IndexedPassKVCache, PassKVCache, kv_storage
+from ash.wrapper import ASHGenerator
 
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
 NEG, POS = float("-inf"), float("inf")
@@ -27,8 +27,8 @@ def test_indexed_matches_dense(variant, th, policy):
         ad.snap_k[i] = 32
     ids = torch.randint(0, model.cfg.vocab, (2, 7), device=DEV)
     kw = dict(max_passes=4, min_passes=1, thresholds=th, kv_policy=policy, cuda_graphs=False)
-    d = MCFGGenerator(ad, GateConfig(kv_storage="dense", **kw)).generate(ids, max_new_tokens=10, return_logits=True)
-    g = MCFGGenerator(ad, GateConfig(kv_storage="indexed", **kw))
+    d = ASHGenerator(ad, GateConfig(kv_storage="dense", **kw)).generate(ids, max_new_tokens=10, return_logits=True)
+    g = ASHGenerator(ad, GateConfig(kv_storage="indexed", **kw))
     i = g.generate(ids, max_new_tokens=10, return_logits=True)
     assert isinstance(g.last_cache, IndexedPassKVCache)
     assert torch.equal(d.sequences, i.sequences)
@@ -43,7 +43,7 @@ def test_halted_tokens_add_no_kv_memory():
     for i in range(ad.n_core):
         ad.snap_k[i] = 32
     ids = torch.randint(0, model.cfg.vocab, (1, 8), device=DEV)
-    g = MCFGGenerator(ad, GateConfig(max_passes=4, min_passes=1, thresholds=Thresholds(NEG, POS, POS, NEG),
+    g = ASHGenerator(ad, GateConfig(max_passes=4, min_passes=1, thresholds=Thresholds(NEG, POS, POS, NEG),
                                      kv_storage="indexed", cuda_graphs=False))
     g.generate(ids, max_new_tokens=12)
     c = g.last_cache

@@ -1,9 +1,9 @@
 import pytest
 import torch
 
-from mcfg.adapters.base import SnapAct
-from mcfg.gate import snapshot_scores
-from mcfg.kernels.gate_fused import gate_scores, gate_scores_reference
+from ash.adapters.base import SnapAct
+from ash.gate import snapshot_scores
+from ash.kernels.gate_fused import gate_scores, gate_scores_reference
 
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
 
@@ -41,10 +41,10 @@ def test_infinite_thresholds():
 
 
 def test_generator_kernel_path_matches_python_path():
-    from mcfg.adapters.toy import ToyAdapter, make_toy
-    from mcfg.calibration import Calibrator
-    from mcfg.config import GateConfig
-    from mcfg.wrapper import MCFGGenerator
+    from ash.adapters.toy import ToyAdapter, make_toy
+    from ash.calibration import Calibrator
+    from ash.config import GateConfig
+    from ash.wrapper import ASHGenerator
     model = make_toy("toy-tiny", device=DEV)
     ad = ToyAdapter(model)
     cfg = GateConfig(max_passes=4, min_passes=1, sample_frac=0.25)
@@ -53,8 +53,8 @@ def test_generator_kernel_path_matches_python_path():
     cal = Calibrator(ad, cfg).run(prompts)
     ids = torch.randint(0, 512, (3, 10), device=DEV)
     for preset in ("balanced", "fast"):
-        a = MCFGGenerator(ad, GateConfig(max_passes=4, min_passes=1, preset=preset), cal)
-        b = MCFGGenerator(ad, GateConfig(max_passes=4, min_passes=1, preset=preset), cal)
+        a = ASHGenerator(ad, GateConfig(max_passes=4, min_passes=1, preset=preset), cal)
+        b = ASHGenerator(ad, GateConfig(max_passes=4, min_passes=1, preset=preset), cal)
         b.use_kernel = False
         oa, ob = a.generate(ids, max_new_tokens=10), b.generate(ids, max_new_tokens=10)
         assert torch.equal(oa.sequences, ob.sequences)

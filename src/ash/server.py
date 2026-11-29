@@ -1,11 +1,11 @@
-"""OpenAI-compatible HTTP server around MCFGGenerator.
+"""OpenAI-compatible HTTP server around ASHGenerator.
 
 Endpoints: GET /v1/models, POST /v1/completions, POST /v1/chat/completions (both support
-``stream: true`` via server-sent events), GET /health, GET /mcfg/status.
+``stream: true`` via server-sent events), GET /health, GET /ash/status.
 
-MCFG-specific request fields (optional): ``mcfg_mode`` (off | mcfg | hybrid | stage0 | auto),
-``mcfg_preset`` (conservative | balanced | fast), ``min_passes``, ``max_passes``.
-Responses carry ``usage.mcfg`` = {avg_passes, flops_ratio_vs_max_depth, halt_stage_counts, mode}.
+ASH-specific request fields (optional): ``ash_mode`` (off | ash | hybrid | stage0 | auto),
+``ash_preset`` (conservative | balanced | fast), ``min_passes``, ``max_passes``.
+Responses carry ``usage.ash`` = {avg_passes, flops_ratio_vs_max_depth, halt_stage_counts, mode}.
 
 Concurrency: requests are queued and served one generation at a time on the GPU (batch 1 uses the
 CUDA-graph decode path, the fastest for latency). Requests that arrive together within
@@ -26,7 +26,7 @@ from typing import Any, Dict, List, Optional
 import torch
 
 from .config import GateConfig
-from .wrapper import MCFGGenerator
+from .wrapper import ASHGenerator
 
 
 @dataclass
@@ -43,8 +43,8 @@ class _Job:
     error: Optional[str] = None
 
 
-class MCFGServerState:
-    def __init__(self, gen: MCFGGenerator, tokenizer, model_name: str, automode: Optional[dict] = None,
+class ASHServerState:
+    def __init__(self, gen: ASHGenerator, tokenizer, model_name: str, automode: Optional[dict] = None,
                  batch_window_ms: float = 5.0, max_batch: int = 8):
         self.gen, self.tok, self.model_name = gen, tokenizer, model_name
         self.automode = automode
@@ -59,9 +59,9 @@ class MCFGServerState:
     # ------------------------------------------------------------------ config per request
     def config_for(self, body: dict, batch: int = 1) -> GateConfig:
         cfg = copy.deepcopy(self.base_cfg)
-        mode = body.get("mcfg_mode")
-        if body.get("mcfg_preset"):
-            cfg.preset = body["mcfg_preset"]
+        mode = body.get("ash_mode")
+        if body.get("ash_preset"):
+            cfg.preset = body["ash_preset"]
         if mode == "auto" or (mode is None and self.automode):
             if self.automode:
                 from .automode import apply_choice
@@ -104,7 +104,7 @@ class MCFGServerState:
                 ids[r, L - len(j.prompt_ids):] = torch.tensor(j.prompt_ids)
                 mask[r, L - len(j.prompt_ids):] = 1
             ids, mask = ids.to(dev), mask.to(dev)
-            gen = MCFGGenerator(self.gen.adapter, jobs[0].cfg, self.gen.calib)
+            gen = ASHGenerator(self.gen.adapter, jobs[0].cfg, self.gen.calib)
             gen._graphed = getattr(self.gen, "_graphed", None)
             cb = None
             if jobs[0].stream_q is not None:
@@ -129,7 +129,7 @@ class MCFGServerState:
                 if eos is not None and eos in out.sequences[r, L:].tolist():
                     finish = "stop"
                 j.result = {"text": text, "completion_tokens": len(new), "prompt_tokens": len(j.prompt_ids),
-                            "finish_reason": finish, "mcfg": {"mode": j.cfg.mode, **{k: summ.get(k) for k in (
+                            "finish_reason": finish, "ash": {"mode": j.cfg.mode, **{k: summ.get(k) for k in (
                                 "avg_passes", "flops_ratio_vs_max_depth", "halt_stage_counts", "decode_ms_per_step")}}}
                 self.stats["requests"] += 1
                 self.stats["tokens"] += len(new)
@@ -156,11 +156,11 @@ def _json_safe(o):
     return o
 
 
-def build_app(state: MCFGServerState):
+def build_app(state: ASHServerState):
     from fastapi import FastAPI, HTTPException
     from fastapi.responses import JSONResponse, StreamingResponse
 
-    app = FastAPI(title="MCFG (OpenAI-compatible)")
+    app = FastAPI(title="ASH (OpenAI-compatible)")
 
     def _prompt_ids(body, chat: bool) -> List[int]:
         if chat:
@@ -186,7 +186,7 @@ def build_app(state: MCFGServerState):
 
     def _usage(r):
         return {"prompt_tokens": r["prompt_tokens"], "completion_tokens": r["completion_tokens"],
-                "total_tokens": r["prompt_tokens"] + r["completion_tokens"], "mcfg": r["mcfg"]}
+                "total_tokens": r["prompt_tokens"] + r["completion_tokens"], "ash": r["ash"]}
 
     @app.get("/health")
     def health():
@@ -194,9 +194,9 @@ def build_app(state: MCFGServerState):
 
     @app.get("/v1/models")
     def models():
-        return {"object": "list", "data": [{"id": state.model_name, "object": "model", "owned_by": "mcfg"}]}
+        return {"object": "list", "data": [{"id": state.model_name, "object": "model", "owned_by": "ash"}]}
 
-    @app.get("/mcfg/status")
+    @app.get("/ash/status")
     def status():
         s = dict(state.stats)
         s["avg_passes"] = s["passes_sum"] / max(1, s["tokens"])
@@ -270,8 +270,8 @@ def build_app(state: MCFGServerState):
     return app
 
 
-def serve(gen: MCFGGenerator, tokenizer, model_name: str, host: str = "127.0.0.1", port: int = 8000,
+def serve(gen: ASHGenerator, tokenizer, model_name: str, host: str = "127.0.0.1", port: int = 8000,
           automode: Optional[dict] = None):
     import uvicorn
-    state = MCFGServerState(gen, tokenizer, model_name, automode)
+    state = ASHServerState(gen, tokenizer, model_name, automode)
     uvicorn.run(build_app(state), host=host, port=port, log_level="info")

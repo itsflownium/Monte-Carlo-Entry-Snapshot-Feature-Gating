@@ -11,20 +11,20 @@ import time
 
 import torch
 
-from mcfg.automode import eval_quality, select_mode
-from mcfg.calibration import Calibrator, save_calibration
-from mcfg.data import calibration_prompts
-from mcfg.loading import default_gate_config, load_model, model_type_of
-from mcfg.spec import resolve_adapter
-from mcfg.api import verify_equivalence
-from mcfg.wrapper import MCFGGenerator
+from ash.automode import eval_quality, select_mode
+from ash.calibration import Calibrator, save_calibration
+from ash.data import calibration_prompts
+from ash.loading import default_gate_config, load_model, model_type_of
+from ash.spec import resolve_adapter
+from ash.api import verify_equivalence
+from ash.wrapper import ASHGenerator
 
 ap = argparse.ArgumentParser()
 ap.add_argument("model")
 ap.add_argument("--n", type=int, default=36)
 ap.add_argument("--len", type=int, default=384)
 ap.add_argument("--n-min", type=int, default=2000)
-ap.add_argument("--out", default="src/mcfg/calibrations")
+ap.add_argument("--out", default="src/ash/calibrations")
 ap.add_argument("--hold-n", type=int, default=6)
 ap.add_argument("--hold-len", type=int, default=128)
 args = ap.parse_args()
@@ -61,7 +61,7 @@ for r in rep["results"]:
           f"passes={r['avg_passes']:.2f}  ms/tok={ {b: round(v, 1) for b, v in r['ms_per_token'].items()} }", flush=True)
 
 # smoke: greedy text with the balanced preset looks sane
-gen = MCFGGenerator(ad, cfg, cal)
+gen = ASHGenerator(ad, cfg, cal)
 ids = tok("The history of the Roman Empire", return_tensors="pt").input_ids.cuda()
 out = gen.generate(ids, max_new_tokens=40)
 txt = tok.decode(out.sequences[0, ids.shape[1]:])

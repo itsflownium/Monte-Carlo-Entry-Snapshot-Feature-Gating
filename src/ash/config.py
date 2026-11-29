@@ -1,4 +1,4 @@
-"""Configuration for the MCFG gate."""
+"""Configuration for the ASH gate."""
 from __future__ import annotations
 
 import dataclasses
@@ -6,7 +6,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Literal, Optional
 
-GateMode = Literal["off", "mcfg", "hybrid", "stage0", "random"]
+GateMode = Literal["off", "ash", "hybrid", "stage0", "random"]
 ScoreKind = Literal["auto", "ternary", "binary", "delta"]
 ActivationKind = Literal["auto", "signed", "nonneg"]
 KVPolicy = Literal["fill", "mask"]
@@ -31,7 +31,7 @@ class Thresholds:
 
 @dataclass
 class GateConfig:
-    mode: GateMode = "mcfg"
+    mode: GateMode = "ash"
     score: ScoreKind = "auto"               # auto: ternary for signed activations, binary for ReLU
     activation_kind: ActivationKind = "auto"
     alpha: float = 0.5                      # firing threshold = alpha * per-layer RMS
@@ -79,3 +79,7 @@ class GateConfig:
     def load(cls, path: str) -> "GateConfig":
         with open(path) as f:
             return cls.from_dict(json.load(f))
+
+    def __post_init__(self):
+        if self.mode == "mcfg":  # name before the rename to ASH
+            self.mode = "ash"

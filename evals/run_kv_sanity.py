@@ -10,12 +10,12 @@ WikiText-103 test, GSM8K test (CoT answers) and HumanEval.
 """
 import argparse, json, math, os, time
 import torch
-from mcfg.api import teacher_forced_logits
-from mcfg.config import GateConfig
-from mcfg.data import eval_texts
-from mcfg.loading import load_model
-from mcfg.spec import resolve_adapter
-from mcfg.wrapper import MCFGGenerator
+from ash.api import teacher_forced_logits
+from ash.config import GateConfig
+from ash.data import eval_texts
+from ash.loading import load_model
+from ash.spec import resolve_adapter
+from ash.wrapper import ASHGenerator
 
 ap = argparse.ArgumentParser()
 ap.add_argument("model"); ap.add_argument("--out", required=True)
@@ -30,7 +30,7 @@ ev = eval_texts(tok, per_source=args.per_source, max_len=args.len)
 
 
 def ppl(cfg):
-    gen = MCFGGenerator(ad, cfg)
+    gen = ASHGenerator(ad, cfg)
     out = {}
     for src, texts in ev.items():
         nll = n = 0

@@ -2,12 +2,12 @@
 import pytest
 import torch
 
-import mcfg
-from mcfg.adapters.toy import ToyAdapter, make_toy
-from mcfg.api import teacher_forced_logits
-from mcfg.config import GateConfig, Thresholds
-from mcfg.errors import MCFGError
-from mcfg.spec import GenericAdapter, LoopSpec, resolve_adapter
+import ash
+from ash.adapters.toy import ToyAdapter, make_toy
+from ash.api import teacher_forced_logits
+from ash.config import GateConfig, Thresholds
+from ash.errors import ASHError
+from ash.spec import GenericAdapter, LoopSpec, resolve_adapter
 
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
 NEG, POS = float("-inf"), float("inf")
@@ -50,8 +50,8 @@ def toy_spec(model, step_fn=None, style=None):
 @pytest.mark.parametrize("style", ["repeat_stack", "prelude_injected", "restart_with_messages"])
 def test_generic_adapter_matches_builtin(style):
     model = make_toy("toy-tiny", device=DEV, loop_style=style)
-    gen_b = mcfg.wrap(model, config=GateConfig(mode="off", max_passes=3))
-    gen_g = mcfg.wrap(model, spec=toy_spec(model), config=GateConfig(mode="off", max_passes=3))
+    gen_b = ash.wrap(model, config=GateConfig(mode="off", max_passes=3))
+    gen_g = ash.wrap(model, spec=toy_spec(model), config=GateConfig(mode="off", max_passes=3))
     assert isinstance(gen_g.adapter, GenericAdapter) and isinstance(gen_b.adapter, ToyAdapter)
     ids = torch.randint(0, model.cfg.vocab, (2, 9), device=DEV)
     a, _ = teacher_forced_logits(gen_b, ids)
@@ -65,12 +65,12 @@ def test_generic_adapter_gates_with_whole_layer_snapshot():
     for i in range(ad.n_core):
         ad.snap_k[i] = 64
     # forced proceed: identical to fixed depth
-    g1 = mcfg.MCFGGenerator(ad, GateConfig(max_passes=4, min_passes=1, thresholds=Thresholds(NEG, NEG, POS, NEG)))
-    g0 = mcfg.MCFGGenerator(ad, GateConfig(mode="off", max_passes=4))
+    g1 = ash.ASHGenerator(ad, GateConfig(max_passes=4, min_passes=1, thresholds=Thresholds(NEG, NEG, POS, NEG)))
+    g0 = ash.ASHGenerator(ad, GateConfig(mode="off", max_passes=4))
     ids = torch.randint(0, model.cfg.vocab, (2, 6), device=DEV)
     assert torch.equal(g1.generate(ids, max_new_tokens=6).sequences, g0.generate(ids, max_new_tokens=6).sequences)
     # forced halt works through the generic path too
-    g2 = mcfg.MCFGGenerator(ad, GateConfig(max_passes=4, min_passes=1, thresholds=Thresholds(NEG, POS, POS, NEG)))
+    g2 = ash.ASHGenerator(ad, GateConfig(max_passes=4, min_passes=1, thresholds=Thresholds(NEG, POS, POS, NEG)))
     out = g2.generate(ids, max_new_tokens=5)
     assert out.telemetry.summary()["avg_passes"] == 1.0
 
@@ -78,13 +78,13 @@ def test_generic_adapter_gates_with_whole_layer_snapshot():
 def test_wrong_step_fn_is_rejected():
     model = make_toy("toy-tiny", device=DEV, loop_style="prelude_injected")
     bad = toy_spec(model, step_fn=lambda pre, h, p: pre if p == 0 else 0.5 * h, style="custom")
-    with pytest.raises(MCFGError) as e:
-        mcfg.wrap(model, spec=bad)
+    with pytest.raises(ASHError) as e:
+        ash.wrap(model, spec=bad)
     assert e.value.code == "EQUIVALENCE_MISMATCH"
 
 
 def test_missing_spec_fields_reported():
-    with pytest.raises(MCFGError) as e:
+    with pytest.raises(ASHError) as e:
         GenericAdapter(LoopSpec(loop_style="custom"))
     assert e.value.code == "AUTODETECT_FAILED"
     assert "step_fn" in e.value.detail and "core_layers" in e.value.detail
@@ -94,7 +94,7 @@ def test_non_looped_model_refused():
     from transformers import LlamaConfig, LlamaForCausalLM
     m = LlamaForCausalLM(LlamaConfig(vocab_size=64, hidden_size=32, intermediate_size=64, num_hidden_layers=2,
                                      num_attention_heads=2, num_key_value_heads=2))
-    with pytest.raises(MCFGError) as e:
+    with pytest.raises(ASHError) as e:
         resolve_adapter(m)
     assert e.value.code == "NOT_LOOPED"
 
@@ -108,12 +108,12 @@ def test_unknown_looped_model_needs_spec():
     class M(torch.nn.Module):
         config = Cfg()
 
-    with pytest.raises(MCFGError) as e:
+    with pytest.raises(ASHError) as e:
         resolve_adapter(M())
     assert e.value.code == "AUTODETECT_FAILED"
 
 
 def test_error_dict_is_machine_readable():
-    err = MCFGError("NOT_LOOPED", "x")
+    err = ASHError("NOT_LOOPED", "x")
     d = err.to_dict()
     assert d["error"] == "NOT_LOOPED" and d["hint"]

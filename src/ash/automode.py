@@ -1,11 +1,11 @@
 """"Never worse" automatic mode selection (plan Fix L).
 
-For each candidate mode (off, mcfg with fill / mask KV, hybrid, stage-0 only, chunked mcfg) measure
+For each candidate mode (off, ash with fill / mask KV, hybrid, stage-0 only, chunked ash) measure
 * quality: teacher-forced perplexity on held-out text through the *real gated decode loop* (so KV
   carry-forward effects are included), relative to fixed full depth;
 * speed: decode ms/token with ``generate`` at each batch size;
 then pick, per batch size, the fastest mode whose perplexity ratio is within the preset tolerance and
-which is actually faster than ``off``. If nothing qualifies the choice is ``off``: MCFG then does
+which is actually faster than ``off``. If nothing qualifies the choice is ``off``: ASH then does
 nothing rather than make the model slower or worse.
 """
 from __future__ import annotations
@@ -19,19 +19,19 @@ import torch
 
 from .api import teacher_forced_logits
 from .config import GateConfig, Thresholds
-from .wrapper import Calibration, MCFGGenerator
+from .wrapper import Calibration, ASHGenerator
 
 PRESET_PPL_TOL = {"conservative": 0.005, "balanced": 0.01, "fast": 0.03}
 DEFAULT_CANDIDATES = [
     ("off", {}),
-    ("mcfg", {"kv_policy": "fill"}),
-    ("mcfg", {"kv_policy": "mask"}),
+    ("ash", {"kv_policy": "fill"}),
+    ("ash", {"kv_policy": "mask"}),
     ("hybrid", {"kv_policy": "fill"}),
     ("stage0", {"kv_policy": "fill"}),
-    ("mcfg", {"kv_policy": "fill", "chunk": 4}),
+    ("ash", {"kv_policy": "fill", "chunk": 4}),
     # leaner cascades: fewer host round-trips per decision (matters at batch 1 on small / shallow models)
-    ("mcfg", {"kv_policy": "fill", "use_mid": False}),
-    ("mcfg", {"kv_policy": "fill", "use_mid": False, "use_stage0": False}),
+    ("ash", {"kv_policy": "fill", "use_mid": False}),
+    ("ash", {"kv_policy": "fill", "use_mid": False, "use_stage0": False}),
 ]
 
 
@@ -48,7 +48,7 @@ THRESHOLD_PRESETS = ("conservative", "balanced", "fast")
 
 
 @torch.no_grad()
-def eval_quality(gen: MCFGGenerator, texts: Sequence[torch.Tensor]) -> Dict[str, float]:
+def eval_quality(gen: ASHGenerator, texts: Sequence[torch.Tensor]) -> Dict[str, float]:
     nll, n, passes = 0.0, 0, []
     for ids in texts:
         T = ids.shape[1]
@@ -63,7 +63,7 @@ def eval_quality(gen: MCFGGenerator, texts: Sequence[torch.Tensor]) -> Dict[str,
 
 
 @torch.no_grad()
-def eval_speed(gen: MCFGGenerator, prompt: torch.Tensor, batch: int, new_tokens: int, repeats: int = 2) -> float:
+def eval_speed(gen: ASHGenerator, prompt: torch.Tensor, batch: int, new_tokens: int, repeats: int = 2) -> float:
     ids = prompt.expand(batch, -1).contiguous()
     gen.generate(ids, max_new_tokens=4)  # warm-up
     best = float("inf")
@@ -86,10 +86,10 @@ def select_mode(adapter, calibration: Optional[Calibration], texts: Sequence[tor
         # gated modes are tried with every calibrated threshold set: a stricter set may be the fastest one
         # that still meets *this* preset's quality tolerance
         for tp in (THRESHOLD_PRESETS if mode != "off" else (base.preset,)):
-            if mode != "off" and f"{'mcfg' if mode in ('stage0', 'random') else mode}:{tp}" not in calibration.thresholds:
+            if mode != "off" and f"{'ash' if mode in ('stage0', 'random') else mode}:{tp}" not in calibration.thresholds:
                 continue
             cfg = _cfg(base, mode, dict(extra, preset=tp))
-            gen = MCFGGenerator(adapter, cfg, calibration)
+            gen = ASHGenerator(adapter, cfg, calibration)
             q = eval_quality(gen, texts)
             sp = {b: eval_speed(gen, texts[0][:, : max(2, texts[0].shape[1] // 2)], b, new_tokens) for b in batch_sizes}
             row = {"mode": mode, **extra, **q, "ms_per_token": sp}

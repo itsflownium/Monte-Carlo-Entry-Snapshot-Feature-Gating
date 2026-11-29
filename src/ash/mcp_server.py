@@ -1,6 +1,6 @@
-"""Minimal MCP server (JSON-RPC 2.0 over stdio, newline-delimited) exposing MCFG setup tools to agents.
+"""Minimal MCP server (JSON-RPC 2.0 over stdio, newline-delimited) exposing ASH setup tools to agents.
 
-Tools: doctor, inspect, calibrate, serve, status, telemetry. Each tool runs the ``mcfg`` CLI with
+Tools: doctor, inspect, calibrate, serve, status, telemetry. Each tool runs the ``ash`` CLI with
 ``--json --yes`` in a subprocess and returns its JSON. Guardrails are the CLI's: downloads need
 ``allow_download: true``; ``serve`` binds 127.0.0.1 unless ``host`` is given.
 """
@@ -26,16 +26,16 @@ TOOLS = [
     {"name": "serve", "description": "Start the OpenAI-compatible server in the background (127.0.0.1 unless host is given).",
      "inputSchema": {"type": "object", "properties": {"model": {"type": "string"}, "config": {"type": "string"},
                                                       "host": {"type": "string"}, "port": {"type": "integer"}}}},
-    {"name": "status", "description": "Query a running MCFG server's /mcfg/status (requests, tokens, avg passes, config).",
+    {"name": "status", "description": "Query a running ASH server's /ash/status (requests, tokens, avg passes, config).",
      "inputSchema": {"type": "object", "properties": {"url": {"type": "string"}}}},
-    {"name": "telemetry", "description": "Run one short generation through a running server and return its MCFG usage block.",
+    {"name": "telemetry", "description": "Run one short generation through a running server and return its ASH usage block.",
      "inputSchema": {"type": "object", "properties": {"url": {"type": "string"}, "prompt": {"type": "string"}},
                      "required": ["prompt"]}},
 ]
 
 
 def _cli(*args) -> Dict[str, Any]:
-    p = subprocess.run([sys.executable, "-m", "mcfg.cli", *args, "--json", "--yes"], capture_output=True, text=True)
+    p = subprocess.run([sys.executable, "-m", "ash.cli", *args, "--json", "--yes"], capture_output=True, text=True)
     lines = [l for l in p.stdout.splitlines() if l.strip().startswith("{")]
     if lines:
         return json.loads(lines[-1])
@@ -51,7 +51,7 @@ def call_tool(name: str, a: Dict[str, Any]) -> Dict[str, Any]:
     if name == "calibrate":
         return _cli("calibrate", a["model"], *dl, *(["--out", a["out"]] if a.get("out") else []))
     if name == "serve":
-        args = [sys.executable, "-m", "mcfg.cli", "serve", "--yes"]
+        args = [sys.executable, "-m", "ash.cli", "serve", "--yes"]
         if a.get("config"):
             args += ["--config", a["config"]]
         if a.get("model"):
@@ -66,14 +66,14 @@ def call_tool(name: str, a: Dict[str, Any]) -> Dict[str, Any]:
                 "note": "loading takes a while; poll the status tool until it responds"}
     base = (a.get("url") or "http://127.0.0.1:8000").rstrip("/").removesuffix("/v1")
     if name == "status":
-        with urllib.request.urlopen(base + "/mcfg/status", timeout=10) as r:
+        with urllib.request.urlopen(base + "/ash/status", timeout=10) as r:
             return {"ok": True, **json.loads(r.read())}
     if name == "telemetry":
         body = json.dumps({"prompt": a["prompt"], "max_tokens": 32}).encode()
         req = urllib.request.Request(base + "/v1/completions", body, {"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=600) as r:
             res = json.loads(r.read())
-        return {"ok": True, "text": res["choices"][0]["text"], "mcfg": res["usage"]["mcfg"]}
+        return {"ok": True, "text": res["choices"][0]["text"], "ash": res["usage"]["ash"]}
     return {"ok": False, "error": "UNKNOWN_TOOL", "detail": name}
 
 
@@ -81,7 +81,7 @@ def handle(msg: Dict[str, Any]):
     mid, method = msg.get("id"), msg.get("method")
     if method == "initialize":
         res = {"protocolVersion": PROTOCOL, "capabilities": {"tools": {}},
-               "serverInfo": {"name": "mcfg", "version": "0.1.0"}}
+               "serverInfo": {"name": "ash", "version": "0.1.0"}}
     elif method == "tools/list":
         res = {"tools": TOOLS}
     elif method == "tools/call":

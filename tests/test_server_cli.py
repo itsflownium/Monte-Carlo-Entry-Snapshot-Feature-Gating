@@ -6,10 +6,10 @@ import sys
 import pytest
 import torch
 
-from mcfg.adapters.toy import ToyAdapter, make_toy
-from mcfg.calibration import Calibrator
-from mcfg.config import GateConfig
-from mcfg.wrapper import MCFGGenerator
+from ash.adapters.toy import ToyAdapter, make_toy
+from ash.calibration import Calibrator
+from ash.config import GateConfig
+from ash.wrapper import ASHGenerator
 
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
 
@@ -34,14 +34,14 @@ class CharTok:
 @pytest.fixture(scope="module")
 def client():
     from fastapi.testclient import TestClient
-    from mcfg.server import MCFGServerState, build_app
+    from ash.server import ASHServerState, build_app
     model = make_toy("toy-tiny", device=DEV)
     ad = ToyAdapter(model)
     g = torch.Generator().manual_seed(0)
     cal = Calibrator(ad, GateConfig(max_passes=4, min_passes=1, sample_frac=0.25)).run(
         [torch.randint(0, 512, (1, 48), generator=g).to(DEV) for _ in range(6)])
-    gen = MCFGGenerator(ad, GateConfig(max_passes=4, min_passes=1), cal)
-    state = MCFGServerState(gen, CharTok(), "toy", automode=None)
+    gen = ASHGenerator(ad, GateConfig(max_passes=4, min_passes=1), cal)
+    state = ASHServerState(gen, CharTok(), "toy", automode=None)
     return TestClient(build_app(state))
 
 
@@ -55,16 +55,16 @@ def test_completion(client):
     assert r["object"] == "text_completion"
     assert len(r["choices"][0]["text"]) == 8
     u = r["usage"]
-    assert u["completion_tokens"] == 8 and 1.0 <= u["mcfg"]["avg_passes"] <= 4.0
+    assert u["completion_tokens"] == 8 and 1.0 <= u["ash"]["avg_passes"] <= 4.0
 
 
-def test_chat_and_mcfg_fields(client):
+def test_chat_and_ash_fields(client):
     r = client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "hi"}], "max_tokens": 6,
-                                                  "mcfg_mode": "off"}).json()
+                                                  "ash_mode": "off"}).json()
     assert r["choices"][0]["message"]["role"] == "assistant"
-    assert r["usage"]["mcfg"]["mode"] == "off" and r["usage"]["mcfg"]["avg_passes"] == 4.0
+    assert r["usage"]["ash"]["mode"] == "off" and r["usage"]["ash"]["avg_passes"] == 4.0
     r = client.post("/v1/completions", json={"prompt": "abc", "max_tokens": 6, "max_passes": 2, "min_passes": 1}).json()
-    assert r["usage"]["mcfg"]["avg_passes"] <= 2.0
+    assert r["usage"]["ash"]["avg_passes"] <= 2.0
 
 
 def test_streaming(client):
@@ -94,13 +94,13 @@ def test_chat_template_token_ids(client, monkeypatch):
 
 
 def test_status(client):
-    s = client.get("/mcfg/status").json()
+    s = client.get("/ash/status").json()
     assert s["requests"] >= 1 and "config" in s
 
 
 # ------------------------------------------------------------------------------------------- CLI
 def _cli(*args):
-    p = subprocess.run([sys.executable, "-m", "mcfg.cli", *args], capture_output=True, text=True, timeout=600)
+    p = subprocess.run([sys.executable, "-m", "ash.cli", *args], capture_output=True, text=True, timeout=600)
     return p.returncode, p.stdout, p.stderr
 
 
@@ -118,22 +118,22 @@ def test_guardrail_no_download_without_flag():
 
 
 def test_yes_never_prompts():
-    p = subprocess.run([sys.executable, "-m", "mcfg.cli", "init", "some-org/not-cached-xyz", "--yes", "--json"],
+    p = subprocess.run([sys.executable, "-m", "ash.cli", "init", "some-org/not-cached-xyz", "--yes", "--json"],
                        input="", capture_output=True, text=True, timeout=600)
     d = json.loads(p.stdout.strip().splitlines()[-1])
     assert d["ok"] is False and d["error"] in ("GUARDRAIL", "NO_GPU")
 
 
 def test_serve_defaults_to_localhost():
-    from mcfg.cli import build_parser
+    from ash.cli import build_parser
     a = build_parser().parse_args(["serve", "x"])
     assert a.host is None  # resolves to 127.0.0.1 unless given explicitly
 
 
 def test_mcp_protocol():
-    from mcfg.mcp_server import handle
+    from ash.mcp_server import handle
     init = handle({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
-    assert init["result"]["serverInfo"]["name"] == "mcfg"
+    assert init["result"]["serverInfo"]["name"] == "ash"
     tools = handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]
     assert {t["name"] for t in tools} == {"doctor", "inspect", "calibrate", "serve", "status", "telemetry"}
     res = handle({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "doctor", "arguments": {}}})
@@ -144,7 +144,7 @@ def test_mcp_protocol():
 
 def test_agents_md_shipped_in_package():
     import os
-    import mcfg
-    pkg = os.path.join(os.path.dirname(mcfg.__file__), "AGENTS.md")
-    root = os.path.join(os.path.dirname(mcfg.__file__), "..", "..", "AGENTS.md")
+    import ash
+    pkg = os.path.join(os.path.dirname(ash.__file__), "AGENTS.md")
+    root = os.path.join(os.path.dirname(ash.__file__), "..", "..", "AGENTS.md")
     assert open(pkg).read() == open(root).read()

@@ -2,10 +2,10 @@
 import pytest
 import torch
 
-from mcfg.adapters.toy import ToyAdapter, make_toy
-from mcfg.calibration import Calibrator
-from mcfg.config import GateConfig, Thresholds
-from mcfg.wrapper import MCFGGenerator
+from ash.adapters.toy import ToyAdapter, make_toy
+from ash.calibration import Calibrator
+from ash.config import GateConfig, Thresholds
+from ash.wrapper import ASHGenerator
 
 pytestmark = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
 NEG, POS = float("-inf"), float("inf")
@@ -18,8 +18,8 @@ def test_graph_matches_eager_fixed_depth(variant):
     ad = ToyAdapter(model)
     assert ad.graph_safe
     ids = torch.randint(0, model.cfg.vocab, (1, 9), device="cuda")
-    eager = MCFGGenerator(ad, GateConfig(mode="off", max_passes=3, cuda_graphs=False)).generate(ids, max_new_tokens=12, return_logits=True)
-    g = MCFGGenerator(ad, GateConfig(mode="off", max_passes=3, cuda_graphs=True))
+    eager = ASHGenerator(ad, GateConfig(mode="off", max_passes=3, cuda_graphs=False)).generate(ids, max_new_tokens=12, return_logits=True)
+    g = ASHGenerator(ad, GateConfig(mode="off", max_passes=3, cuda_graphs=True))
     out = g.generate(ids, max_new_tokens=12, return_logits=True)
     assert g._graphed.n_captured > 0 and g._graphed.n_replayed > 0
     assert torch.equal(out.sequences, eager.sequences)
@@ -41,8 +41,8 @@ def test_graph_matches_eager_gated(variant, th):
         ad.snap_k[i] = 32
     ids = torch.randint(0, model.cfg.vocab, (1, 7), device="cuda")
     kw = dict(max_passes=4, min_passes=1, thresholds=th)
-    eager = MCFGGenerator(ad, GateConfig(cuda_graphs=False, **kw)).generate(ids, max_new_tokens=10)
-    graph = MCFGGenerator(ad, GateConfig(cuda_graphs=True, **kw)).generate(ids, max_new_tokens=10)
+    eager = ASHGenerator(ad, GateConfig(cuda_graphs=False, **kw)).generate(ids, max_new_tokens=10)
+    graph = ASHGenerator(ad, GateConfig(cuda_graphs=True, **kw)).generate(ids, max_new_tokens=10)
     assert torch.equal(graph.sequences, eager.sequences)
     assert graph.telemetry.passes == eager.telemetry.passes
     assert graph.telemetry.stage == eager.telemetry.stage
@@ -59,8 +59,8 @@ def test_graph_calibrated_gate_matches_eager():
         ids = torch.randint(0, 1024, (1, 12), generator=torch.Generator().manual_seed(seed)).cuda()
         for preset in ("balanced", "fast"):
             kw = dict(max_passes=4, min_passes=1, preset=preset)
-            e = MCFGGenerator(ad, GateConfig(cuda_graphs=False, **kw), cal).generate(ids, max_new_tokens=16)
-            gr = MCFGGenerator(ad, GateConfig(cuda_graphs=True, **kw), cal).generate(ids, max_new_tokens=16)
+            e = ASHGenerator(ad, GateConfig(cuda_graphs=False, **kw), cal).generate(ids, max_new_tokens=16)
+            gr = ASHGenerator(ad, GateConfig(cuda_graphs=True, **kw), cal).generate(ids, max_new_tokens=16)
             assert torch.equal(e.sequences, gr.sequences)
             assert e.telemetry.passes == gr.telemetry.passes
             assert e.telemetry.stage == gr.telemetry.stage
@@ -68,10 +68,10 @@ def test_graph_calibrated_gate_matches_eager():
 
 def test_teacher_forced_logits_are_not_aliased():
     """Logits returned per step must stay valid after later steps (graph buffers are reused)."""
-    from mcfg.api import teacher_forced_logits
+    from ash.api import teacher_forced_logits
     model = make_toy("toy-tiny", device="cuda", dtype=torch.float32)
     ad = ToyAdapter(model)
     ids = torch.randint(0, model.cfg.vocab, (1, 10), device="cuda")
     ref = ad.reference_forward(ids, 3)
-    got, _ = teacher_forced_logits(MCFGGenerator(ad, GateConfig(mode="off", max_passes=3, cuda_graphs=True)), ids)
+    got, _ = teacher_forced_logits(ASHGenerator(ad, GateConfig(mode="off", max_passes=3, cuda_graphs=True)), ids)
     assert torch.allclose(got, ref, atol=1e-4)

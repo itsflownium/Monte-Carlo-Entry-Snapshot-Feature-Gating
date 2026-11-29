@@ -7,7 +7,7 @@ M=thinkingmachines/Inkling-2-Mini
 step() { echo "$(date +%H:%M:%S) $*" >> logs/queue.log; }
 step "Inkling 2 Mini: tests"
 ( . envs/core/bin/activate
-  MCFG_TML_MODEL=$M python -m pytest -q tests/test_real_tml.py > logs/ink_tests.log 2>&1
+  ASH_TML_MODEL=$M python -m pytest -q tests/test_real_tml.py > logs/ink_tests.log 2>&1
   step "Inkling 2 Mini: calibration + auto mode"
   python scripts/calibrate_model.py $M --n 48 --len 384 > logs/cal_inkling.log 2>&1
   step "Inkling 2 Mini: benchmark"

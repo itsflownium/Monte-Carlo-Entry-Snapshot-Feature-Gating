@@ -444,8 +444,8 @@ class Calibrator:
         costs = dict(layer=layer, L=ad.n_core, snap=snap, mid_waste=mid_waste)
         still = data["still"]
         thresholds, stats = {}, {}
-        for mode in ("mcfg", "hybrid"):
-            if mode == "mcfg":
+        for mode in ("ash", "hybrid"):
+            if mode == "ash":
                 s1 = data["entry_" + score]
                 sm = data.get("mid_" + score) if self.mid is not None else None
                 s0 = data["state"] if self.score0 == "state" else data["s0_" + self.score0]
@@ -494,9 +494,27 @@ def save_calibration(cal: Calibration, path: str):
         json.dump(d, f)
 
 
+def upgrade_legacy_names(obj):
+    """Calibrations written before the rename to ASH call the gate mode "mcfg" (mode values and
+    "mcfg:<preset>" threshold keys); map them to "ash" so old files keep working."""
+    if isinstance(obj, dict):
+        out = {}
+        for k, v in obj.items():
+            if isinstance(k, str) and k.startswith("mcfg:"):
+                k = "ash:" + k[5:]
+            v = upgrade_legacy_names(v)
+            if k == "mode" and v == "mcfg":
+                v = "ash"
+            out[k] = v
+        return out
+    if isinstance(obj, list):
+        return [upgrade_legacy_names(v) for v in obj]
+    return obj
+
+
 def load_calibration(path: str) -> Calibration:
     with open(path) as f:
-        d = json.load(f)
+        d = upgrade_legacy_names(json.load(f))
     d["rms"] = {int(k): v for k, v in d["rms"].items()}
     d["permutations"] = {int(k): v for k, v in d["permutations"].items()}
     d["snap_k"] = {int(k): v for k, v in d["snap_k"].items()}

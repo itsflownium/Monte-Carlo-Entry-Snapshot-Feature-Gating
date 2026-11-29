@@ -5,7 +5,7 @@ cd ~/MCFG; export PATH=$HOME/.local/bin:$PATH; mkdir -p results logs exports
 # single instance: if another copy (e.g. started by a second agent) already holds the lock, exit
 exec 9>logs/resume.lock
 flock -n 9 || { echo "$(date +%H:%M:%S) resume_queue already running; not starting a second copy" >> logs/queue.log; exit 0; }
-C=src/mcfg/calibrations
+C=src/ash/calibrations
 step() { echo "$(date +%H:%M:%S) $*" >> logs/queue.log; }
 done_log() { [ -f "$1" ] && grep -q "$2" "$1"; }
 has() { [ -f "$1" ]; }
@@ -19,8 +19,8 @@ done_log logs/am_huginn.log "auto mode choice" || legacy python scripts/rerun_au
 done_log logs/am_ouro26.log "auto mode choice" || legacy python scripts/rerun_automode.py ByteDance/Ouro-2.6B-Thinking $C/Ouro-2.6B-Thinking.json > logs/am_ouro26.log 2>&1
 # ---- Phase 1: benchmarks (timing: alone)
 bench() {  # env model passes tokens out only
-  f=$5; key=$([ "$6" = hf ] && echo hf_ms_per_token || echo mcfg_off_ms_per_token)
-  if ! ( [ -f "$f" ] && grep -q "$key" "$f" ); then
+  f=$5; key=$([ "$6" = hf ] && echo hf_ms_per_token || echo "ash_off_ms_per_token|mcfg_off_ms_per_token")
+  if ! ( [ -f "$f" ] && grep -qE "$key" "$f" ); then
     ( . envs/$1/bin/activate; python benchmarks/bench_overhead.py $2 --passes $3 --tokens $4 --only $6 --out $f > /dev/null 2>&1 )
   fi
 }
@@ -63,7 +63,7 @@ step "report written"; touch logs/all.done
 # ---- Inkling 2 Mini (timing: alone, after everything else)
 M=thinkingmachines/Inkling-2-Mini
 step "Inkling 2 Mini"
-done_log logs/ink_tests.log "passed" || ( . envs/core/bin/activate; MCFG_TML_MODEL=$M python -m pytest -q tests/test_real_tml.py > logs/ink_tests.log 2>&1 )
+done_log logs/ink_tests.log "passed" || ( . envs/core/bin/activate; ASH_TML_MODEL=$M python -m pytest -q tests/test_real_tml.py > logs/ink_tests.log 2>&1 )
 has $C/Inkling-2-Mini.json || core python scripts/calibrate_model.py $M --n 48 --len 384 > logs/cal_inkling.log 2>&1
 bench core $M 3 24 results/bench_inkling.json hf
 bench core $M 3 24 results/bench_inkling.json ours

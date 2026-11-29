@@ -1,4 +1,4 @@
-"""Overhead benchmark: MCFG wrapper at fixed depth (gating off) vs the model's own generate().
+"""Overhead benchmark: ASH wrapper at fixed depth (gating off) vs the model's own generate().
 
   python benchmarks/bench_overhead.py tomg-group-umd/huginn-0125 --passes 32 --tokens 64
 Reports decode ms/token for both (batch 1, greedy), and the overhead ratio.
@@ -9,10 +9,10 @@ import time
 
 import torch
 
-from mcfg.config import GateConfig
-from mcfg.loading import load_model, model_type_of
-from mcfg.spec import resolve_adapter
-from mcfg.wrapper import MCFGGenerator
+from ash.config import GateConfig
+from ash.loading import load_model, model_type_of
+from ash.spec import resolve_adapter
+from ash.wrapper import ASHGenerator
 
 
 def hf_ms_per_token(model, mt, ids, passes, tokens):
@@ -38,7 +38,7 @@ def hf_ms_per_token(model, mt, ids, passes, tokens):
 
 
 def ours_ms_per_token(ad, ids, passes, tokens, graphs=True):
-    gen = MCFGGenerator(ad, GateConfig(mode="off", max_passes=passes, cuda_graphs=graphs))
+    gen = ASHGenerator(ad, GateConfig(mode="off", max_passes=passes, cuda_graphs=graphs))
     gen.generate(ids, max_new_tokens=4)
     best = float("inf")
     for _ in range(2):
@@ -67,9 +67,9 @@ if __name__ == "__main__":
             res["hf_error"] = f"{type(e).__name__}: {str(e)[:200]}"
     if args.only in ("ours", "both"):
         ad = resolve_adapter(model)
-        res["mcfg_off_ms_per_token"] = ours_ms_per_token(ad, ids, args.passes, args.tokens, not args.eager)
-    if "hf_ms_per_token" in res and "mcfg_off_ms_per_token" in res:
-        res["overhead"] = res["mcfg_off_ms_per_token"] / res["hf_ms_per_token"] - 1
+        res["ash_off_ms_per_token"] = ours_ms_per_token(ad, ids, args.passes, args.tokens, not args.eager)
+    if "hf_ms_per_token" in res and "ash_off_ms_per_token" in res:
+        res["overhead"] = res["ash_off_ms_per_token"] / res["hf_ms_per_token"] - 1
     if args.out:
         import os
         old = {}
@@ -77,8 +77,8 @@ if __name__ == "__main__":
             with open(args.out) as f:
                 old = json.load(f)
         old.update(res)
-        if "hf_ms_per_token" in old and "mcfg_off_ms_per_token" in old:
-            old["overhead"] = old["mcfg_off_ms_per_token"] / old["hf_ms_per_token"] - 1
+        if "hf_ms_per_token" in old and "ash_off_ms_per_token" in old:
+            old["overhead"] = old["ash_off_ms_per_token"] / old["hf_ms_per_token"] - 1
         os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
         with open(args.out, "w") as f:
             json.dump(old, f)

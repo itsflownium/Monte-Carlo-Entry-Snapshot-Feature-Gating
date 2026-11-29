@@ -4,15 +4,15 @@
 #   scripts/remote.sh run <cmd...>         # sync, then run <cmd> in ~/MCFG on the GPU machine
 #   scripts/remote.sh pull <remote-path>   # copy results back (into ./results by default)
 set -euo pipefail
-HOST="${MCFG_HOST:-mcfg-gpu}"
-REMOTE_DIR="${MCFG_REMOTE_DIR:-MCFG}"
+HOST="${ASH_HOST:-mcfg-gpu}"
+REMOTE_DIR="${ASH_REMOTE_DIR:-ASH}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 
 sync() {
   rsync -az --delete \
     --exclude '.git/' --exclude '.venv*/' --exclude '__pycache__/' --exclude '*.pyc' \
     --exclude 'results/' --exclude 'runs/' --exclude '.pytest_cache/' --exclude 'calib_out/' \
-    --exclude 'exports/' --exclude 'envs/' --exclude 'logs/' --exclude 'src/mcfg/calibrations/' \
+    --exclude 'exports/' --exclude 'envs/' --exclude 'logs/' --exclude 'src/ash/calibrations/' \
     "$HERE/" "$HOST:$REMOTE_DIR/"
 }
 

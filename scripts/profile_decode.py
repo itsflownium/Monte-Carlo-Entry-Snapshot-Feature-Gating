@@ -1,14 +1,14 @@
 import sys, time, torch
 from torch.profiler import profile, ProfilerActivity
-from mcfg.loading import load_model, model_type_of
-from mcfg.spec import resolve_adapter
-from mcfg.config import GateConfig
-from mcfg.wrapper import MCFGGenerator
+from ash.loading import load_model, model_type_of
+from ash.spec import resolve_adapter
+from ash.config import GateConfig
+from ash.wrapper import ASHGenerator
 name, passes = sys.argv[1], int(sys.argv[2])
 m, tok = load_model(name)
 ad = resolve_adapter(m)
 ids = tok("The history of the Roman Empire is", return_tensors="pt").input_ids.cuda()
-gen = MCFGGenerator(ad, GateConfig(mode="off", max_passes=passes))
+gen = ASHGenerator(ad, GateConfig(mode="off", max_passes=passes))
 gen.generate(ids, max_new_tokens=4)
 with profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA]) as prof:
     out = gen.generate(ids, max_new_tokens=9)

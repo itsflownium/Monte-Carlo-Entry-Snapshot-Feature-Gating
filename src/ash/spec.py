@@ -1,6 +1,6 @@
 """LoopSpec, family registry and auto-detection.
 
-Resolution order used by :func:`mcfg.wrap`:
+Resolution order used by :func:`ash.wrap`:
 1. built-in adapter for a recognised family (toy, Huginn, Ouro, TML varloop);
 2. a user / agent supplied :class:`LoopSpec` (built into a :class:`GenericAdapter`);
 3. otherwise a clear error: ``NOT_LOOPED`` for ordinary transformers, ``AUTODETECT_FAILED`` with the
@@ -14,7 +14,7 @@ from typing import Any, Callable, Dict, List, Optional
 import torch
 
 from .adapters.base import LoopedAdapter, SnapAct, Snapshot
-from .errors import MCFGError
+from .errors import ASHError
 from .kv_carry import PassKVCache
 
 LOOP_STYLES = ("repeat_stack", "prelude_injected", "restart_with_messages", "custom")
@@ -27,7 +27,7 @@ LOOP_CONFIG_KEYS = ("total_ut_steps", "mean_recurrence", "loop_config", "loop_nu
 class LoopSpec:
     """Describes a looped model in terms of the adapter protocol.
 
-    The callables receive our :class:`~mcfg.kv_carry.PassKVCache` through ``kv = (cache, slot, rows)``
+    The callables receive our :class:`~ash.kv_carry.PassKVCache` through ``kv = (cache, slot, rows)``
     so that every (pass, layer) has its own cache slot.
 
     Required: ``embed_prelude``, ``core_layers``, ``coda_head``, ``n_kv_heads``, ``head_dim``,
@@ -88,7 +88,7 @@ class GenericAdapter(LoopedAdapter):
         super().__init__()
         miss = spec.missing()
         if miss:
-            raise MCFGError("AUTODETECT_FAILED", f"LoopSpec is missing: {', '.join(miss)}")
+            raise ASHError("AUTODETECT_FAILED", f"LoopSpec is missing: {', '.join(miss)}")
         self.spec = spec
         self.name = spec.name
         self.activation_kind = spec.activation_kind
@@ -129,7 +129,7 @@ class GenericAdapter(LoopedAdapter):
             return self.spec.inject(torch.cat([s, pre], dim=-1))
         if st == "restart_with_messages":
             return pre if p == 0 else self.spec.message_fn(pre, h_prev)
-        raise MCFGError("AUTODETECT_FAILED", f"unknown loop_style {st}")
+        raise ASHError("AUTODETECT_FAILED", f"unknown loop_style {st}")
 
     def core_layer(self, i, x, p, pos, cache, rows, capture=False):
         return self.spec.core_layers[i](x, pos, (cache, self.core_slot(p, i), rows), self.snap_k[i] if capture else 0)
@@ -191,8 +191,8 @@ def resolve_adapter(model, spec: Optional[LoopSpec] = None) -> LoopedAdapter:
     if key in _REGISTRY:
         return _REGISTRY[key](model)
     if not looks_looped(model):
-        raise MCFGError("NOT_LOOPED", f"model_type={key!r} has no loop/recurrence settings in its config")
-    raise MCFGError("AUTODETECT_FAILED",
+        raise ASHError("NOT_LOOPED", f"model_type={key!r} has no loop/recurrence settings in its config")
+    raise ASHError("AUTODETECT_FAILED",
                     f"looped model_type={key!r} is not a built-in family; provide a LoopSpec with fields: "
                     + ", ".join(LoopSpec().missing()))
 
@@ -201,6 +201,6 @@ def _load_builtin_families():
     """Import built-in HF adapters lazily (each may need a different transformers version)."""
     for mod in ("huginn", "ouro", "inkling_varloop"):
         try:
-            __import__(f"mcfg.adapters.{mod}")
+            __import__(f"ash.adapters.{mod}")
         except ImportError:
             pass

@@ -3,12 +3,12 @@ import numpy as np
 import pytest
 import torch
 
-from mcfg.adapters.toy import ToyAdapter, make_toy
-from mcfg.api import verify_equivalence
-from mcfg.config import GateConfig, Thresholds
-from mcfg.quant.gptq import (QuantLinear, dequantize, gptq_quantize, pack_cols, pack_gptq, pack_rows,
+from ash.adapters.toy import ToyAdapter, make_toy
+from ash.api import verify_equivalence
+from ash.config import GateConfig, Thresholds
+from ash.quant.gptq import (QuantLinear, dequantize, gptq_quantize, pack_cols, pack_gptq, pack_rows,
                              quantize_linear, quantize_model, unpack_cols, unpack_rows)
-from mcfg.wrapper import MCFGGenerator
+from ash.wrapper import ASHGenerator
 
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
 NEG, POS = float("-inf"), float("inf")
@@ -61,7 +61,7 @@ def _toy_prompts(n=4):
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
-def test_gptq_toy_model_runs_through_mcfg():
+def test_gptq_toy_model_runs_through_ash():
     model = make_toy("toy-small", device=DEV, dtype=torch.float32)
     ad = ToyAdapter(model)
     ids = torch.randint(0, 1024, (1, 12), device=DEV)
@@ -73,20 +73,20 @@ def test_gptq_toy_model_runs_through_mcfg():
     assert rel < 0.2, rel  # 4-bit quantization noise, not garbage
     verify_equivalence(ad, passes=(1, 3), vocab=1024)  # the wrapper still matches the (quantized) model
     for graphs in (False, True):
-        out = MCFGGenerator(ad, GateConfig(max_passes=4, min_passes=1, cuda_graphs=graphs,
+        out = ASHGenerator(ad, GateConfig(max_passes=4, min_passes=1, cuda_graphs=graphs,
                                            thresholds=Thresholds(NEG, NEG, POS, NEG))).generate(ids, max_new_tokens=8)
         assert out.sequences.shape == (1, 20)
 
 
 def test_gguf_roundtrip_and_permutation_rules(tmp_path):
     gguf = pytest.importorskip("gguf")
-    from mcfg.quant.gguf import permute_rows_quantized, read_gguf, requantize_permute_error, write_gguf
+    from ash.quant.gguf import permute_rows_quantized, read_gguf, requantize_permute_error, write_gguf
     model = make_toy("toy-small", device="cpu", dtype=torch.float32)
     sd = model.state_dict()
-    path, n_q = write_gguf(sd, str(tmp_path / "toy"), {"mcfg.source_model": "toy", "mcfg.model_type": "toy"}, "Q8_0")
+    path, n_q = write_gguf(sd, str(tmp_path / "toy"), {"ash.source_model": "toy", "ash.model_type": "toy"}, "Q8_0")
     assert n_q > 0
     meta, back = read_gguf(path)
-    assert meta["mcfg.model_type"] == "toy"
+    assert meta["ash.model_type"] == "toy"
     for k, v in sd.items():
         b = torch.from_numpy(back[k])
         assert b.shape == v.shape, k
@@ -108,7 +108,7 @@ def test_gguf_roundtrip_and_permutation_rules(tmp_path):
 def test_fast_dequant_is_bit_identical(shape):
     """The Triton dequant must reproduce the reference PyTorch dequant exactly, including after the
     exact unit permutations (permuted g_idx, unpacked/repacked zeros)."""
-    from mcfg.kernels.gptq_dequant import dequantize_fast
+    from ash.kernels.gptq_dequant import dequantize_fast
     d_in, d_out = shape
     lin = torch.nn.Linear(d_in, d_out, bias=False).to(DEV)
     X = _corr_inputs(512, d_in)
@@ -123,7 +123,7 @@ def test_fast_dequant_is_bit_identical(shape):
 
 def test_collect_hessians_ignores_non_target_linears():
     """Linears that are not quantization targets (gates, heads) must pass through untouched."""
-    from mcfg.quant.gptq import collect_hessians
+    from ash.quant.gptq import collect_hessians
     net = torch.nn.Sequential(torch.nn.Linear(64, 64), torch.nn.Linear(64, 8)).to(DEV)
     H = collect_hessians(net, lambda x: net(x), [torch.randn(16, 64, device=DEV)], ["0"])
     assert set(H) == {"0"} and H["0"].shape == (64, 64)

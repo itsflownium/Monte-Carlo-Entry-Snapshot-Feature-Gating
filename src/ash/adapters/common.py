@@ -38,7 +38,7 @@ def dense_layer_cost(d: int, n_heads: int, n_kv: int, head_dim: int, ffn: int, g
 
 
 def check_transformers(spec: str, family: str):
-    """Raise MCFGError(TRANSFORMERS_VERSION) if the installed transformers is outside spec."""
+    """Raise ASHError(TRANSFORMERS_VERSION) if the installed transformers is outside spec."""
     try:
         import transformers
         from packaging.specifiers import SpecifierSet
@@ -46,7 +46,7 @@ def check_transformers(spec: str, family: str):
     except Exception:  # pragma: no cover
         return
     if not SpecifierSet(spec).contains(Version(transformers.__version__)):
-        from ..errors import MCFGError
-        raise MCFGError("TRANSFORMERS_VERSION",
+        from ..errors import ASHError
+        raise ASHError("TRANSFORMERS_VERSION",
                         f"{family} needs transformers{spec}, found {transformers.__version__}",
                         f"use a separate environment with transformers{spec}")

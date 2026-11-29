@@ -2,10 +2,10 @@
 import pytest
 import torch
 
-from mcfg.adapters.toy import ToyAdapter, make_toy
-from mcfg.config import GateConfig, Thresholds
-from mcfg.permutation import round_k
-from mcfg.wrapper import MCFGGenerator
+from ash.adapters.toy import ToyAdapter, make_toy
+from ash.config import GateConfig, Thresholds
+from ash.permutation import round_k
+from ash.wrapper import ASHGenerator
 
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
 NEG, POS = float("-inf"), float("inf")
@@ -16,7 +16,7 @@ def _gen(**kw):
     ad = ToyAdapter(model)
     for i in range(ad.n_core):
         ad.snap_k[i] = round_k(ad.mlp_width[i], 0.25, 32)
-    gen = MCFGGenerator(ad, GateConfig(**kw))
+    gen = ASHGenerator(ad, GateConfig(**kw))
     return model, gen
 
 
@@ -94,16 +94,16 @@ def test_gate_prefill_ablation():
     # prompt tokens 1..6 went through the gate and halted after 1 pass
     assert out.telemetry.prefill_passes == [[1]] * 6
     # off mode ignores gate_prefill: identical to the normal parallel prefill
-    from mcfg.config import GateConfig
-    a = MCFGGenerator(gen.adapter, GateConfig(mode="off", max_passes=4, gate_prefill=True)).generate(ids, max_new_tokens=5)
-    b = MCFGGenerator(gen.adapter, GateConfig(mode="off", max_passes=4)).generate(ids, max_new_tokens=5)
+    from ash.config import GateConfig
+    a = ASHGenerator(gen.adapter, GateConfig(mode="off", max_passes=4, gate_prefill=True)).generate(ids, max_new_tokens=5)
+    b = ASHGenerator(gen.adapter, GateConfig(mode="off", max_passes=4)).generate(ids, max_new_tokens=5)
     assert torch.equal(a.sequences, b.sequences)
 
 
 def test_gate_prefill_forced_proceed_matches_parallel_prefill():
     model, gen = _gen(max_passes=3, min_passes=1, gate_prefill=True, thresholds=Thresholds(NEG, NEG, POS, NEG))
     ids = torch.randint(0, model.cfg.vocab, (2, 7), device=DEV)
-    from mcfg.config import GateConfig
-    ref = MCFGGenerator(gen.adapter, GateConfig(mode="off", max_passes=3)).generate(ids, max_new_tokens=5)
+    from ash.config import GateConfig
+    ref = ASHGenerator(gen.adapter, GateConfig(mode="off", max_passes=3)).generate(ids, max_new_tokens=5)
     out = gen.generate(ids, max_new_tokens=5)
     assert torch.equal(out.sequences, ref.sequences)
