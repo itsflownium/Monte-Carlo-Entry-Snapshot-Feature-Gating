@@ -56,12 +56,16 @@ def test_forced_proceed_and_halt(tml):
 def test_graph_mode_matches_eager(tml):
     m, tok = tml
     ad = resolve_adapter(m)
+    native_moe_forward = ad.lm.layers[0].mlp.forward
     for i in range(ad.n_core):
         ad.snap_k[i] = 128
     ids = tok("Water boils at 100 degrees Celsius because", return_tensors="pt").input_ids.cuda()
     for cfg in (dict(mode="off"), dict(min_passes=3, thresholds=Thresholds(NEG, NEG, POS, NEG))):
         e = mcfg.MCFGGenerator(ad, GateConfig(max_passes=5, cuda_graphs=False, **cfg)).generate(ids, max_new_tokens=20)
-        g = mcfg.MCFGGenerator(ad, GateConfig(max_passes=5, cuda_graphs=True, **cfg)).generate(ids, max_new_tokens=20)
+        graph = mcfg.MCFGGenerator(ad, GateConfig(max_passes=5, cuda_graphs=True, **cfg))
+        g = graph.generate(ids, max_new_tokens=20)
+        assert graph._graphed.n_replayed > 0
+        assert ad.lm.layers[0].mlp.forward == native_moe_forward
         agree = (e.sequences == g.sequences).float().mean().item()
         assert agree >= 0.95, (tok.decode(e.sequences[0]), tok.decode(g.sequences[0]))
 

@@ -23,6 +23,11 @@ import torch
 from .adapters.base import SnapAct, Snapshot
 
 _METHODS = ("prelude", "core_layer", "core_layer_snapshot", "core_layer_finish", "coda")
+DEFAULT_BUCKETS = (256, 512, 1024, 2048, 4096, 8192, 16384, 32768)
+
+
+def attention_bucket(length, fallback, buckets=DEFAULT_BUCKETS):
+    return next((size for size in buckets if size >= length), fallback)
 
 
 def _flatten(obj, out: List[torch.Tensor]):
@@ -86,7 +91,7 @@ class _Graph:
 class GraphedAdapter:
     """Drop-in proxy around a LoopedAdapter that replays decode pieces as CUDA graphs."""
 
-    def __init__(self, adapter, buckets=(256, 512, 1024, 2048, 4096, 8192, 16384, 32768)):
+    def __init__(self, adapter, buckets=DEFAULT_BUCKETS):
         self.__dict__["ad"] = adapter
         self.__dict__["buckets"] = buckets
         self.__dict__["graphs"] = {}
@@ -131,9 +136,7 @@ class GraphedAdapter:
                 and x.shape[0] == 1 and x.shape[1] == 1 and cache.uniform and not cache.has_pad)
 
     def _bucket(self, pos: int) -> int:
-        need = pos + 1
-        b = next((b for b in self.buckets if b >= need), None)
-        return min(b or self.cache.max_len, self.cache.max_len)
+        return min(attention_bucket(pos + 1, self.cache.max_len, self.buckets), self.cache.max_len)
 
     def _call(self, name, fn, args: tuple, pos: int, cache):
         T = self._bucket(pos)

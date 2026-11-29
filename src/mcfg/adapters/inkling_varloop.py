@@ -21,10 +21,14 @@ appended in the pass), 3 hidden, 4 previous pass's last block state, 5 previous 
 """
 from __future__ import annotations
 
+import copy
+from functools import partial
+
 import torch
 import torch.nn.functional as F
 
-from ..kv_carry import PassKVCache
+from ..graphs import attention_bucket
+from ..kv_carry import IndexedPassKVCache, PassKVCache
 from ..mlp import MoEMLP, make_softcapped_swiglu
 from ..spec import register
 from .base import LoopedAdapter, SnapAct, Snapshot
@@ -33,11 +37,24 @@ from .common import check_transformers
 HID, PREV_BLK, PREV_HID = 3, 4, 5
 
 
+def _moe(layer, act):
+    ex = layer.mlp.experts
+    return MoEMLP(ex.gate_up_proj, ex.down_proj, act, gated=True)
+
+
+def _decode_moe(layer, act, hidden_states):
+    flat = hidden_states.reshape(-1, hidden_states.shape[-1])
+    _, w, idx = layer.mlp.gate(flat)
+    _, y, _ = _moe(layer, act).full(flat, idx, w)
+    return y.view_as(hidden_states)
+
+
 class _Shim:
     """Minimal Cache interface used by inkling2_loop attention / conv modules, backed by PassKVCache."""
 
-    def __init__(self, cache: PassKVCache, layer_idx: int, slot: int, rows, pos: int, conv_k: int):
+    def __init__(self, cache: PassKVCache, layer_idx: int, slot: int, rows, pos: int, conv_k: int, key_len=None):
         self.cache, self.layer_idx, self.slot, self.rows, self.pos, self.conv_k = cache, layer_idx, slot, rows, pos, conv_k
+        self.key_len = key_len
 
     def graph_key(self):
         return ("shim", self.layer_idx, self.slot)
@@ -46,7 +63,11 @@ class _Shim:
         assert layer_idx == self.layer_idx, (layer_idx, self.layer_idx)
         S = key_states.shape[2]
         self.cache.write(self.slot, self.rows, self.pos, key_states, value_states)
-        K, V, _ = self.cache.read(self.slot, self.rows, self.cache.end(self.pos, S))
+        end = self.key_len or self.cache.end(self.pos, S)
+        K, V, _ = self.cache.read(self.slot, self.rows, end)
+        if end > K.shape[2]:
+            pad = (0, 0, 0, end - K.shape[2])
+            K, V = F.pad(K, pad), F.pad(V, pad)
         return K, V
 
     def get_conv_state(self, layer_idx, state_idx=0):
@@ -91,6 +112,16 @@ class InklingVarloopAdapter(LoopedAdapter):
         self.n_experts = c.n_routed_experts
         self.top_k = c.num_experts_per_tok
         self.act = make_softcapped_swiglu(c.mlp_gate_softcap, c.mlp_up_softcap)
+        # Decode uses the same capture-safe experts in both modes. Shallow copies
+        # share parameters but keep the model's own forward and prefill intact.
+        self.decode_layers = {}
+        for l in (*range(self.start), *range(self.end, self.n_layers)):
+            original = self.lm.layers[l]
+            layer = copy.copy(original)
+            layer._modules = original._modules.copy()
+            layer.mlp = copy.copy(original.mlp)
+            layer.mlp.forward = partial(_decode_moe, original, self.act)
+            self.decode_layers[l] = layer
         self.sliding = [t == "hybrid_sliding" for t in c.layer_types]
         self.boundary = [l % c.n_layers_per_attn_res_block == 0 for l in range(self.n_layers)]
         for i in range(self.n_core):
@@ -150,7 +181,7 @@ class InklingVarloopAdapter(LoopedAdapter):
             hit = memo.get(key)
             if hit is not None:
                 d = dict(hit)
-                d["cache"] = _Shim(cache, layer_idx, slot, rows, pos, self.conv_k)
+                d["cache"] = _Shim(cache, layer_idx, slot, rows, pos, self.conv_k, d["attention_mask"].shape[-1])
                 return d
         dev = self.device
         T = pos + S
@@ -171,14 +202,23 @@ class InklingVarloopAdapter(LoopedAdapter):
         mask = torch.zeros(ok.shape, dtype=self.dtype, device=dev).masked_fill(~ok, torch.finfo(self.dtype).min)
         cur_pad = pad[:, pos:pos + S]
         conv_mask = (~cur_pad) if bool(cur_pad.any()) else None
-        d = dict(attention_mask=mask.unsqueeze(1), relative_distance=qi - ki, conv_mask=conv_mask,
+        relative_distance = qi - ki
+        if (S == 1 and cache.batch == 1 and rows is None and cache.uniform and not cache.has_pad
+                and not isinstance(cache, IndexedPassKVCache) and dev.type == "cuda"):
+            # bf16 attention reductions depend on key length, even for masked zeros.
+            # Match replay's key width without increasing the eager cache allocation.
+            extra = attention_bucket(T, cache.max_len) - T
+            if extra:
+                mask = F.pad(mask, (0, extra), value=torch.finfo(self.dtype).min)
+                relative_distance = F.pad(relative_distance, (0, extra), value=-1)
+        d = dict(attention_mask=mask.unsqueeze(1), relative_distance=relative_distance, conv_mask=conv_mask,
                  position_ids=torch.arange(pos, pos + S, device=dev).unsqueeze(0))
         if cache.uniform:
             if len(memo) > 64:
                 memo.clear()
             memo[key] = d
         d = dict(d)
-        d["cache"] = _Shim(cache, layer_idx, slot, rows, pos, self.conv_k)
+        d["cache"] = _Shim(cache, layer_idx, slot, rows, pos, self.conv_k, mask.shape[-1])
         return d
 
     def _nb(self, layer_idx):
@@ -189,7 +229,7 @@ class InklingVarloopAdapter(LoopedAdapter):
     def _plain_layers(self, idxs, hidden, block_states, slot_of, cache, rows, pos):
         S = hidden.shape[1]
         for l in idxs:
-            layer = self.lm.layers[l]
+            layer = self.decode_layers[l] if S == 1 and hidden.shape[0] == 1 and hidden.is_cuda else self.lm.layers[l]
             ctx = self._ctx(l, slot_of(l), cache, rows, pos, S)
             new = layer(hidden, block_states, attention_mask=ctx["attention_mask"],
                         relative_distance=ctx["relative_distance"], conv_mask=ctx["conv_mask"],
@@ -286,10 +326,6 @@ class InklingVarloopAdapter(LoopedAdapter):
         scores = layer.mlp.gate.score_fn(logits.float())
         return idx, w, scores
 
-    def _moe(self, layer):
-        ex = layer.mlp.experts
-        return MoEMLP(ex.gate_up_proj, ex.down_proj, self.act, gated=True)
-
     def _loop_finish(self, st, y_flat):
         layer, x, ctx = st["layer"], st["x"], st["ctx"]
         if "_rows" in st:  # rows were dropped after the snapshot: re-target the cache shim + conv mask
@@ -313,7 +349,7 @@ class InklingVarloopAdapter(LoopedAdapter):
         flat = st["u"].reshape(-1, st["u"].shape[-1])
         idx, w, scores = self._route(st["layer"], flat)
         k = self.snap_k[i] if capture else 0
-        a, y, yk = self._moe(st["layer"]).full(flat, idx, w, k)
+        a, y, yk = _moe(st["layer"], self.act).full(flat, idx, w, k)
         snap = SnapAct(a, yk, idx, scores, w) if capture else None
         return self._loop_finish(st, y), snap
 
@@ -322,28 +358,14 @@ class InklingVarloopAdapter(LoopedAdapter):
         flat = st["u"].reshape(-1, st["u"].shape[-1])
         idx, w, scores = self._route(st["layer"], flat)
         k = self.snap_k[i]
-        a, y = self._moe(st["layer"]).prefix(flat, idx, w, k)
+        a, y = _moe(st["layer"], self.act).prefix(flat, idx, w, k)
         st.update(flat=flat, idx=idx, w=w, y=y)
         return Snapshot(i, SnapAct(a, y.to(flat.dtype), idx, scores, w), st)
 
     def core_layer_finish(self, snap):
         st = snap.resume
-        y = self._moe(st["layer"]).suffix(st["flat"], st["idx"], st["w"], self.snap_k[snap.layer], st["y"])
+        y = _moe(st["layer"], self.act).suffix(st["flat"], st["idx"], st["w"], self.snap_k[snap.layer], st["y"])
         return self._loop_finish(st, y)
-
-    def _moe_forward(self, layer, hidden_states):
-        b, S, d = hidden_states.shape
-        flat = hidden_states.reshape(-1, d)
-        idx, w, _ = self._route(layer, flat)
-        _, y, _ = self._moe(layer).full(flat, idx, w, 0)
-        return y.view(b, S, d)
-
-    def enable_graph_mode(self):
-        """Route the prelude/coda layers' MoE through our sync-free grouped implementation (same math)."""
-        import types
-        for l in list(range(0, self.start)) + list(range(self.end, self.n_layers)):
-            layer = self.lm.layers[l]
-            layer.mlp.forward = types.MethodType(lambda mod, hs, _l=layer: self._moe_forward(_l, hs), layer.mlp)
 
     def select_pre(self, pre, rows):
         return pre.index_select(0, rows)
