@@ -10,7 +10,7 @@ ap.add_argument("--hold-n", type=int, default=6); ap.add_argument("--hold-len", 
 a = ap.parse_args(); t0 = time.time()
 model, tok = load_model(a.model); ad = resolve_adapter(model)
 cal = load_calibration(a.calibration); apply_calibration(ad, cal)
-cfg = default_gate_config(model_type_of(model))
+cfg = default_gate_config(model_type_of(model), a.model)
 rep = select_mode(ad, cal, calibration_prompts(tok, n=a.hold_n, max_len=a.hold_len, offset=7), cfg, batch_sizes=(1, 8), new_tokens=16)
 cal.info["automode"] = rep
 save_calibration(cal, a.calibration)

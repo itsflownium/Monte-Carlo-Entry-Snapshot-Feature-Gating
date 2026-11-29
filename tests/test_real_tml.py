@@ -9,7 +9,8 @@ from mcfg.spec import resolve_adapter
 
 pytestmark = pytest.mark.real
 NEG, POS = float("-inf"), float("inf")
-NAME = "thinkingmachines/TML-d24-varloop-research"
+import os
+NAME = os.environ.get("MCFG_TML_MODEL", "thinkingmachines/TML-d24-varloop-research")
 
 
 @pytest.fixture(scope="module")
@@ -22,7 +23,7 @@ def tml():
 def test_equivalence_within_model_noise_floor(tml):
     m, _ = tml
     ad = resolve_adapter(m)
-    rep = verify_equivalence(ad, passes=(1, 3, 5), T=16, vocab=50000)
+    rep = verify_equivalence(ad, passes=(1, 3) if "Mini" in NAME else (1, 3, 5), T=16, vocab=50000)
     for P, r in rep.items():
         assert r["ok"] and r["noise_floor"] is not None, (P, r)
 

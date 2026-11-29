@@ -16,8 +16,18 @@ FAMILY_DEFAULTS = {
 }
 
 
-def default_gate_config(model_type: str, **overrides) -> GateConfig:
+# Per-checkpoint overrides: Inkling 2 Mini shares TML's architecture but was trained at a fixed 3 passes,
+# so its gate stops early (passes 1-3) instead of adding passes 4-5.
+MODEL_DEFAULTS = {
+    "inkling-2-mini": dict(min_passes=1, max_passes=3, sample_frac=0.11),
+}
+
+
+def default_gate_config(model_type: str, model_name: str = "", **overrides) -> GateConfig:
     kw = dict(FAMILY_DEFAULTS.get(model_type, {}))
+    for key, d in MODEL_DEFAULTS.items():
+        if key in (model_name or "").lower():
+            kw.update(d)
     kw.update(overrides)
     return GateConfig(**kw)
 

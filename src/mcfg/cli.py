@@ -147,7 +147,7 @@ def _load_and_wrap(args, out: Out, verify=True):
     if verify:
         out.say("checking the wrapper reproduces the model's own forward (equivalence check) ...")
         from .loading import default_gate_config
-        P = default_gate_config(mt).max_passes
+        P = default_gate_config(mt, args.model).max_passes
         rep = verify_equivalence(ad, passes=(1, min(P, 4)), T=12, vocab=min(30000, getattr(tok, "vocab_size", 30000)))
     return model, tok, mt, ad, rep
 
@@ -155,7 +155,7 @@ def _load_and_wrap(args, out: Out, verify=True):
 def cmd_inspect(args, out: Out):
     from .loading import default_gate_config
     model, tok, mt, ad, rep = _load_and_wrap(args, out, verify=not args.no_verify)
-    cfg = default_gate_config(mt)
+    cfg = default_gate_config(mt, args.model)
     cal = bundled_calibration(args.model)
     info = {
         "model": args.model, "family": mt, "adapter": type(ad).__name__, "core_layers": ad.n_core,
@@ -180,7 +180,7 @@ def cmd_calibrate(args, out: Out):
     from .data import calibration_prompts
     from .loading import default_gate_config
     model, tok, mt, ad, rep = _load_and_wrap(args, out)
-    cfg = default_gate_config(mt)
+    cfg = default_gate_config(mt, args.model)
     out.say(f"calibrating on {args.n} held-out prompts ({args.len} tokens each) ...")
     cal = Calibrator(ad, cfg, n_min=args.n_min).run(calibration_prompts(tok, n=args.n, max_len=args.len))
     cal.info.update(model=args.model, equivalence=rep)
@@ -219,7 +219,7 @@ def cmd_init(args, out: Out):
             raise MCFGError("CALIBRATION_MISSING", f"no calibration for {args.model}",
                             "re-run with --calibrate, or run `mcfg calibrate MODEL`")
     out.say("4/4 writing mcfg.yaml")
-    cfg = default_gate_config(mt, preset=args.preset)
+    cfg = default_gate_config(mt, args.model, preset=args.preset)
     conf = {"model": args.model, "family": mt, "calibration": os.path.abspath(cal), "preset": args.preset,
             "mode": "auto", "gate": {k: getattr(cfg, k) for k in ("min_passes", "max_passes", "kv_policy", "cuda_graphs")},
             "server": {"host": "127.0.0.1", "port": 8000}, "equivalence": rep}
@@ -251,7 +251,7 @@ def cmd_serve(args, out: Out):
         from .calibration import apply_calibration
         cal = load_calibration(cal_path)
         apply_calibration(ad, cal)
-    cfg = default_gate_config(mt, preset=args.preset or conf.get("preset", "balanced"))
+    cfg = default_gate_config(mt, args.model, preset=args.preset or conf.get("preset", "balanced"))
     if cal is None:
         cfg.mode = "off"
         out.say("no calibration: serving at fixed depth (mode=off)")

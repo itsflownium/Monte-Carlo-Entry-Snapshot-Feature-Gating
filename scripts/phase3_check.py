@@ -25,7 +25,7 @@ def evaluate(model, tok, cal, label):
         apply_calibration(ad, cal)
     eq = verify_equivalence(ad, passes=(1, 2), T=12, vocab=1000)
     mt = model_type_of(model)
-    P = default_gate_config(mt).max_passes
+    P = default_gate_config(mt, name).max_passes
     ev = eval_texts(tok, per_source=3, max_len=160)
     nll = n = 0
     gen = MCFGGenerator(ad, GateConfig(mode="off", max_passes=P))
@@ -37,7 +37,7 @@ def evaluate(model, tok, cal, label):
             nll += -lp.gather(-1, tgt.unsqueeze(-1)).sum().item(); n += tgt.numel()
     r = {"equivalence": eq, "ppl_full_depth": math.exp(nll / n)}
     if cal is not None:
-        g = MCFGGenerator(ad, default_gate_config(mt), cal)
+        g = MCFGGenerator(ad, default_gate_config(mt, name), cal)
         ids = tok("The history of the Roman Empire", return_tensors="pt").input_ids.cuda()
         o = g.generate(ids, max_new_tokens=32)
         r["smoke"] = {"text": tok.decode(o.sequences[0, ids.shape[1]:]), "telemetry": o.telemetry.summary()}

@@ -52,7 +52,7 @@ for vname in args.variants.split(","):
     model, tok = load_model(args.model)
     mt = model_type_of(model)
     ad = resolve_adapter(model)
-    cfg = default_gate_config(mt)
+    cfg = default_gate_config(mt, args.model)
     if vname == "uniform":
         cfg.sentinel_ratio = 0.0
     elif vname == "exact":
