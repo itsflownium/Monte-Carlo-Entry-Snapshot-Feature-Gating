@@ -139,6 +139,9 @@ class QuantLinear(nn.Module):
 
     @property
     def weight(self):
+        from mcfg.kernels.gptq_dequant import available, dequantize_fast
+        if available(self.qweight):  # one Triton pass, bit-identical to the reference path below
+            return dequantize_fast(self.qweight, self.qzeros, self.scales, self.g_idx, self.dtype_)
         return dequantize(self.qweight, self.qzeros, self.scales, self.g_idx).to(self.dtype_)
 
     def forward(self, x):

@@ -103,6 +103,24 @@ def test_gguf_roundtrip_and_permutation_rules(tmp_path):
     assert requantize_permute_error(W, np.random.permutation(W.shape[1])) > 0
 
 
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+@pytest.mark.parametrize("shape", [(256, 128), (200, 136), (1024, 72)])
+def test_fast_dequant_is_bit_identical(shape):
+    """The Triton dequant must reproduce the reference PyTorch dequant exactly, including after the
+    exact unit permutations (permuted g_idx, unpacked/repacked zeros)."""
+    from mcfg.kernels.gptq_dequant import dequantize_fast
+    d_in, d_out = shape
+    lin = torch.nn.Linear(d_in, d_out, bias=False).to(DEV)
+    X = _corr_inputs(512, d_in)
+    q = quantize_linear(lin, 2 * X.t() @ X / 512)
+    q.permute_in_(torch.randperm(d_in))
+    q.permute_out_(torch.randperm(d_out))
+    for dt in (torch.bfloat16, torch.float16):
+        ref = dequantize(q.qweight, q.qzeros, q.scales, q.g_idx).to(dt)
+        fast = dequantize_fast(q.qweight, q.qzeros, q.scales, q.g_idx, dt)
+        assert fast.dtype == ref.dtype and torch.equal(fast, ref)
+
+
 def test_collect_hessians_ignores_non_target_linears():
     """Linears that are not quantization targets (gates, heads) must pass through untouched."""
     from mcfg.quant.gptq import collect_hessians
