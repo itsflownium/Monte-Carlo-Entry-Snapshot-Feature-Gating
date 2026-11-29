@@ -1,0 +1,165 @@
+{
+ "model": "ByteDance/Ouro-1.4B-Thinking",
+ "formats": {
+  "bf16": {
+   "equivalence": {
+    "1": {
+     "max_abs_diff": 0.1875,
+     "rel": 0.010135134587290021,
+     "greedy_agreement": 1.0,
+     "confident_agreement": 1.0,
+     "noise_floor": null,
+     "ok": true
+    },
+    "2": {
+     "max_abs_diff": 0.375,
+     "rel": 0.01704545377066119,
+     "greedy_agreement": 1.0,
+     "confident_agreement": 1.0,
+     "noise_floor": null,
+     "ok": true
+    }
+   },
+   "ppl_full_depth": 4.521735334598432,
+   "smoke": {
+    "text": " is often divided into three main periods: the Republic, the Principate, and the Dominate. The Republic lasted from 509 BCE to 2",
+    "telemetry": {
+     "tokens": 31,
+     "avg_passes": 3.451612949371338,
+     "flops_ratio_vs_max_depth": 0.867065966129303,
+     "halt_stage_counts": {
+      "max": 14,
+      "stage0": 16,
+      "mid": 1
+     },
+     "host_syncs_per_step": 6.967741935483871,
+     "decode_ms_per_step": 35.73709183871004,
+     "prefill_s": 0.11732027400000788
+    }
+   },
+   "gpu_mem_gb": 3.795651072,
+   "ppl_ratio_vs_bf16": 1.0
+  },
+  "gptq_int4": {
+   "path": "exports/Ouro-1.4B-Thinking-gptq",
+   "size_gb": 1.050395351,
+   "equivalence": {
+    "1": {
+     "max_abs_diff": 0.1484375,
+     "rel": 0.008362675585201375,
+     "greedy_agreement": 1.0,
+     "confident_agreement": 1.0,
+     "noise_floor": null,
+     "ok": true
+    },
+    "2": {
+     "max_abs_diff": 0.3125,
+     "rel": 0.013966479822727158,
+     "greedy_agreement": 1.0,
+     "confident_agreement": 1.0,
+     "noise_floor": null,
+     "ok": true
+    }
+   },
+   "ppl_full_depth": 4.909060780862212,
+   "smoke": {
+    "text": " is a complex and multifaceted topic that has been studied by historians for centuries. The empire was founded in 212 BC and lasted until 476",
+    "telemetry": {
+     "tokens": 31,
+     "avg_passes": 3.612903118133545,
+     "flops_ratio_vs_max_depth": 0.9156945943832397,
+     "halt_stage_counts": {
+      "max": 19,
+      "mid": 3,
+      "stage0": 9
+     },
+     "host_syncs_per_step": 7.419354838709677,
+     "decode_ms_per_step": 513.401517612905,
+     "prefill_s": 0.5878260160000082
+    }
+   },
+   "gpu_mem_gb": 13.87517184,
+   "ppl_ratio_vs_bf16": 1.085658584061771
+  },
+  "gguf_q8_0": {
+   "path": "exports/Ouro-1.4B-Thinking-q8_0.gguf",
+   "size_gb": 1.618997888,
+   "equivalence": {
+    "1": {
+     "max_abs_diff": 0.25,
+     "rel": 0.01342281807125809,
+     "greedy_agreement": 0.9166666865348816,
+     "confident_agreement": 1.0,
+     "noise_floor": null,
+     "ok": true
+    },
+    "2": {
+     "max_abs_diff": 0.375,
+     "rel": 0.016949151776309523,
+     "greedy_agreement": 1.0,
+     "confident_agreement": 1.0,
+     "noise_floor": null,
+     "ok": true
+    }
+   },
+   "ppl_full_depth": 4.524894930950783,
+   "smoke": {
+    "text": " is often divided into three main periods: the Republic, the Principate, and the Dominate. The Republic lasted from 509 BCE to 2",
+    "telemetry": {
+     "tokens": 31,
+     "avg_passes": 3.451612949371338,
+     "flops_ratio_vs_max_depth": 0.8628935813903809,
+     "halt_stage_counts": {
+      "max": 14,
+      "stage0": 17
+     },
+     "host_syncs_per_step": 6.903225806451613,
+     "decode_ms_per_step": 56.18035087096843,
+     "prefill_s": 0.1159821500000362
+    }
+   },
+   "gpu_mem_gb": 3.795651072,
+   "ppl_ratio_vs_bf16": 1.0006987574721977
+  },
+  "gguf_q4_0": {
+   "path": "exports/Ouro-1.4B-Thinking-q4_0.gguf",
+   "size_gb": 0.952103552,
+   "equivalence": {
+    "1": {
+     "max_abs_diff": 0.140625,
+     "rel": 0.00765306080799669,
+     "greedy_agreement": 1.0,
+     "confident_agreement": 1.0,
+     "noise_floor": null,
+     "ok": true
+    },
+    "2": {
+     "max_abs_diff": 0.375,
+     "rel": 0.016393441906297622,
+     "greedy_agreement": 1.0,
+     "confident_agreement": 1.0,
+     "noise_floor": null,
+     "ok": true
+    }
+   },
+   "ppl_full_depth": 4.653978613203612,
+   "smoke": {
+    "text": " is a complex and fascinating topic. The empire was founded in 27 BC by Julius Caesar, who was later assassinated in 44 BC. The empire",
+    "telemetry": {
+     "tokens": 31,
+     "avg_passes": 3.4193549156188965,
+     "flops_ratio_vs_max_depth": 0.8548926115036011,
+     "halt_stage_counts": {
+      "stage0": 18,
+      "max": 13
+     },
+     "host_syncs_per_step": 6.838709677419355,
+     "decode_ms_per_step": 33.44694367741898,
+     "prefill_s": 0.11733397499995135
+    }
+   },
+   "gpu_mem_gb": 3.795506176,
+   "ppl_ratio_vs_bf16": 1.0292461342426014
+  }
+ }
+}

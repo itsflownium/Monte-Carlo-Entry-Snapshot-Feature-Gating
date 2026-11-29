@@ -1,0 +1,1 @@
+{"t": 1795921963.6549091, "passed": 186, "failed": 0, "skipped": 0, "suites": {"toy + unit": {"summary": "176 passed in 73.18s (0:01:13)", "passed": 176}, "Huginn + Ouro (real)": {"summary": "6 passed in 47.72s", "passed": 6}, "TML (real)": {"summary": "4 passed in 70.83s (0:01:10)", "passed": 4}}}

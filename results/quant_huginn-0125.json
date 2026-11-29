@@ -1,0 +1,169 @@
+{
+ "model": "tomg-group-umd/huginn-0125",
+ "formats": {
+  "bf16": {
+   "equivalence": {
+    "1": {
+     "max_abs_diff": 0.09375,
+     "rel": 0.0069767436668469835,
+     "greedy_agreement": 1.0,
+     "confident_agreement": 1.0,
+     "noise_floor": null,
+     "ok": true
+    },
+    "2": {
+     "max_abs_diff": 0.1298828125,
+     "rel": 0.009489154557869988,
+     "greedy_agreement": 1.0,
+     "confident_agreement": 1.0,
+     "noise_floor": null,
+     "ok": true
+    }
+   },
+   "ppl_full_depth": 4.3595575827344755,
+   "decode_cuda_graphs": true,
+   "smoke": {
+    "text": " is a fascinating one, and it is important to understand the role that the Roman Senate played in the development of the empire. The Senate was the highest governing body",
+    "telemetry": {
+     "tokens": 31,
+     "avg_passes": 13.096774101257324,
+     "flops_ratio_vs_max_depth": 0.4250636696815491,
+     "halt_stage_counts": {
+      "entry": 4,
+      "mid": 26,
+      "stage0": 1
+     },
+     "host_syncs_per_step": 12.03225806451613,
+     "decode_ms_per_step": 87.2632923870814,
+     "prefill_s": 0.16364276400054223
+    }
+   },
+   "gpu_mem_gb": 10.140514304,
+   "ppl_ratio_vs_bf16": 1.0
+  },
+  "gptq_int4": {
+   "path": "exports/huginn-0125-gptq",
+   "size_gb": 3.065218976,
+   "equivalence": {
+    "1": {
+     "max_abs_diff": 0.09375,
+     "rel": 0.00688073343994617,
+     "greedy_agreement": 1.0,
+     "confident_agreement": 1.0,
+     "noise_floor": null,
+     "ok": true
+    },
+    "2": {
+     "max_abs_diff": 0.125,
+     "rel": 0.009090908429752114,
+     "greedy_agreement": 1.0,
+     "confident_agreement": 1.0,
+     "noise_floor": null,
+     "ok": true
+    }
+   },
+   "ppl_full_depth": 4.489839767768431,
+   "decode_cuda_graphs": false,
+   "smoke": {
+    "text": " is a fascinating subject, and one of the most important aspects of it is the role of the Roman army. The Roman army was one of the most powerful and",
+    "telemetry": {
+     "tokens": 31,
+     "avg_passes": 12.967741966247559,
+     "flops_ratio_vs_max_depth": 0.4206150770187378,
+     "halt_stage_counts": {
+      "mid": 25,
+      "entry": 6
+     },
+     "host_syncs_per_step": 11.903225806451612,
+     "decode_ms_per_step": 138.18708077419174,
+     "prefill_s": 0.23410420599975623
+    }
+   },
+   "gpu_mem_gb": 33.998925824,
+   "ppl_ratio_vs_bf16": 1.0298842675114381
+  },
+  "gguf_q8_0": {
+   "path": "exports/huginn-0125-q8_0.gguf",
+   "size_gb": 4.481050976,
+   "equivalence": {
+    "1": {
+     "max_abs_diff": 0.09375,
+     "rel": 0.0069767436668469835,
+     "greedy_agreement": 1.0,
+     "confident_agreement": 1.0,
+     "noise_floor": null,
+     "ok": true
+    },
+    "2": {
+     "max_abs_diff": 0.1328125,
+     "rel": 0.009703195638122693,
+     "greedy_agreement": 1.0,
+     "confident_agreement": 1.0,
+     "noise_floor": null,
+     "ok": true
+    }
+   },
+   "ppl_full_depth": 4.360464113057409,
+   "decode_cuda_graphs": true,
+   "smoke": {
+    "text": " is a fascinating one, and it is important to understand the role that the Roman Senate played in the development of the empire. The Senate was the highest governing body",
+    "telemetry": {
+     "tokens": 31,
+     "avg_passes": 13.290322303771973,
+     "flops_ratio_vs_max_depth": 0.4306073784828186,
+     "halt_stage_counts": {
+      "mid": 25,
+      "stage0": 1,
+      "entry": 5
+     },
+     "host_syncs_per_step": 12.161290322580646,
+     "decode_ms_per_step": 65.75015332257482,
+     "prefill_s": 0.15425404500001605
+    }
+   },
+   "gpu_mem_gb": 10.13844992,
+   "ppl_ratio_vs_bf16": 1.0002079408989857
+  },
+  "gguf_q4_0": {
+   "path": "exports/huginn-0125-q4_0.gguf",
+   "size_gb": 2.698649696,
+   "equivalence": {
+    "1": {
+     "max_abs_diff": 0.09375,
+     "rel": 0.00688073343994617,
+     "greedy_agreement": 0.9166666865348816,
+     "confident_agreement": 1.0,
+     "noise_floor": null,
+     "ok": true
+    },
+    "2": {
+     "max_abs_diff": 0.1396484375,
+     "rel": 0.010110293385680117,
+     "greedy_agreement": 1.0,
+     "confident_agreement": 1.0,
+     "noise_floor": null,
+     "ok": true
+    }
+   },
+   "ppl_full_depth": 4.453599780459228,
+   "decode_cuda_graphs": true,
+   "smoke": {
+    "text": " is a fascinating one. It is a history that has been written by the victors, and the victors have been the Romans. The Romans have been the",
+    "telemetry": {
+     "tokens": 31,
+     "avg_passes": 13.870967864990234,
+     "flops_ratio_vs_max_depth": 0.4513659179210663,
+     "halt_stage_counts": {
+      "mid": 30,
+      "entry": 1
+     },
+     "host_syncs_per_step": 12.935483870967742,
+     "decode_ms_per_step": 70.81000074193129,
+     "prefill_s": 0.1491269000007378
+    }
+   },
+   "gpu_mem_gb": 10.138804224,
+   "ppl_ratio_vs_bf16": 1.0215715003048007
+  }
+ }
+}

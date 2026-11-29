@@ -1,0 +1,104 @@
+{
+ "model": "thinkingmachines/TML-d24-varloop-research",
+ "ok": true,
+ "completion": {
+  "text": " Paris. The capital of Spain is Madrid. The capital of Italy is Rome. The capital of Germany is Berlin. The",
+  "usage": {
+   "prompt_tokens": 5,
+   "completion_tokens": 24,
+   "total_tokens": 29,
+   "mcfg": {
+    "mode": "off",
+    "avg_passes": 5.0,
+    "flops_ratio_vs_max_depth": 1.0,
+    "halt_stage_counts": {
+     "fixed": 23
+    },
+    "decode_ms_per_step": 91.87535591302984
+   }
+  },
+  "s": 2.44
+ },
+ "chat": {
+  "text": "The user is asking a simple factual question: name three primary colors. Need answer concise. Need consider ambiguity: primary colors differ by context (",
+  "usage": {
+   "prompt_tokens": 20,
+   "completion_tokens": 32,
+   "total_tokens": 52,
+   "mcfg": {
+    "mode": "off",
+    "avg_passes": 5.0,
+    "flops_ratio_vs_max_depth": 1.0,
+    "halt_stage_counts": {
+     "fixed": 31
+    },
+    "decode_ms_per_step": 49.78577003225104
+   }
+  }
+ },
+ "stream": {
+  "chunks": 18,
+  "done": true,
+  "text": ", there was a humble carpenter named Joseph. He was known for"
+ },
+ "models": {
+  "object": "list",
+  "data": [
+   {
+    "id": "thinkingmachines/TML-d24-varloop-research",
+    "object": "model",
+    "owned_by": "mcfg"
+   }
+  ]
+ },
+ "status": {
+  "requests": 3,
+  "tokens": 72,
+  "passes_sum": 360.0,
+  "avg_passes": 5.0,
+  "config": {
+   "mode": "mcfg",
+   "score": "auto",
+   "activation_kind": "auto",
+   "alpha": 0.5,
+   "sample_frac": 0.11,
+   "sentinel_ratio": 0.7,
+   "align": 32,
+   "min_passes": 3,
+   "max_passes": 5,
+   "gate_prefill": false,
+   "use_stage0": true,
+   "use_mid": true,
+   "patience": 1,
+   "check_every": 1,
+   "chunk": 1,
+   "kv_policy": "fill",
+   "preset": "balanced",
+   "thresholds": {
+    "tau_0": 0.1336028128862381,
+    "tau_low": 0.09375,
+    "tau_high": "inf",
+    "tau_mid": 0.064453125
+   },
+   "hybrid_weights": null,
+   "hybrid_bias": 0.0,
+   "hybrid_features": null,
+   "seed": 0,
+   "cuda_graphs": true,
+   "kv_storage": "dense",
+   "random_halt_prob": 0.0,
+   "random_halt_pass": 1
+  },
+  "automode": {
+   "1": {
+    "mode": "off"
+   },
+   "8": {
+    "mode": "mcfg",
+    "kv_policy": "fill",
+    "chunk": 4,
+    "thresholds": "fast"
+   }
+  }
+ }
+}

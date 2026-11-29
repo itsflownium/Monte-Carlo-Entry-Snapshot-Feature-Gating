@@ -1,0 +1,1 @@
+{"model": "thinkingmachines/Inkling-2-Mini", "passes": 3, "hf_ms_per_token": 224.92490812502788, "mcfg_off_ms_per_token": 31.862686500024513, "overhead": -0.8583407824165337}

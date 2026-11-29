@@ -1,0 +1,109 @@
+{
+ "model": "ByteDance/Ouro-1.4B-Thinking",
+ "ok": true,
+ "completion": {
+  "text": " Paris.\n\nThe capital of Germany is Berlin.\n\nThe capital of Italy is Rome.\n\nThe capital",
+  "usage": {
+   "prompt_tokens": 5,
+   "completion_tokens": 24,
+   "total_tokens": 29,
+   "mcfg": {
+    "mode": "mcfg",
+    "avg_passes": 3.0,
+    "flops_ratio_vs_max_depth": 0.75,
+    "halt_stage_counts": {
+     "stage0": 6,
+     "fixed": 17
+    },
+    "decode_ms_per_step": 47.735825173968685
+   }
+  },
+  "s": 1.23
+ },
+ "chat": {
+  "text": "The three primary colors are red, blue, and yellow.",
+  "usage": {
+   "prompt_tokens": 25,
+   "completion_tokens": 12,
+   "total_tokens": 37,
+   "mcfg": {
+    "mode": "mcfg",
+    "avg_passes": 3.0,
+    "flops_ratio_vs_max_depth": 0.75,
+    "halt_stage_counts": {
+     "stage0": 3,
+     "fixed": 9
+    },
+    "decode_ms_per_step": 19.928403999983857
+   }
+  }
+ },
+ "stream": {
+  "chunks": 18,
+  "done": true,
+  "text": ", there was a man named Bob. He was a very good programmer. He"
+ },
+ "models": {
+  "object": "list",
+  "data": [
+   {
+    "id": "ByteDance/Ouro-1.4B-Thinking",
+    "object": "model",
+    "owned_by": "mcfg"
+   }
+  ]
+ },
+ "status": {
+  "requests": 3,
+  "tokens": 52,
+  "passes_sum": 151.73333358764648,
+  "avg_passes": 2.9179487228393555,
+  "config": {
+   "mode": "mcfg",
+   "score": "auto",
+   "activation_kind": "auto",
+   "alpha": 0.5,
+   "sample_frac": 0.1,
+   "sentinel_ratio": 0.7,
+   "align": 32,
+   "min_passes": 1,
+   "max_passes": 4,
+   "gate_prefill": false,
+   "use_stage0": true,
+   "use_mid": true,
+   "patience": 1,
+   "check_every": 1,
+   "chunk": 1,
+   "kv_policy": "fill",
+   "preset": "balanced",
+   "thresholds": {
+    "tau_0": 0.5087088346481323,
+    "tau_low": 0.0052083334885537624,
+    "tau_high": "inf",
+    "tau_mid": 0.013888888992369175
+   },
+   "hybrid_weights": null,
+   "hybrid_bias": 0.0,
+   "hybrid_features": null,
+   "seed": 0,
+   "cuda_graphs": true,
+   "kv_storage": "dense",
+   "random_halt_prob": 0.0,
+   "random_halt_pass": 1
+  },
+  "automode": {
+   "1": {
+    "mode": "mcfg",
+    "kv_policy": "fill",
+    "chunk": 4,
+    "thresholds": "fast"
+   },
+   "8": {
+    "mode": "mcfg",
+    "kv_policy": "fill",
+    "chunk": 4,
+    "thresholds": "fast"
+   }
+  }
+ }
+}
