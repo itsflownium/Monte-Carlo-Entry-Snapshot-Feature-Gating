@@ -166,7 +166,7 @@ def build_app(state: MCFGServerState):
         if chat:
             msgs = body.get("messages") or []
             if hasattr(state.tok, "apply_chat_template") and getattr(state.tok, "chat_template", None):
-                return state.tok.apply_chat_template(msgs, add_generation_prompt=True, tokenize=True)
+                return state.tok.apply_chat_template(msgs, add_generation_prompt=True, tokenize=True, return_dict=False)
             text = "".join(f"{m['role']}: {m['content']}\n" for m in msgs) + "assistant:"
         else:
             text = body.get("prompt", "")

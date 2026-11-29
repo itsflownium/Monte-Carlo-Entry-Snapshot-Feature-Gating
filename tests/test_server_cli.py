@@ -79,6 +79,20 @@ def test_streaming(client):
     assert lines[-1] == "data: [DONE]" and json.loads(lines[0][6:])["object"] == "chat.completion.chunk"
 
 
+def test_chat_template_token_ids(client, monkeypatch):
+    def apply_chat_template(self, messages, *, add_generation_prompt, tokenize, return_dict=True):
+        ids = self(messages[0]["content"]).input_ids
+        return {"input_ids": ids} if return_dict else ids
+
+    monkeypatch.setattr(CharTok, "chat_template", "template")
+    monkeypatch.setattr(CharTok, "apply_chat_template", apply_chat_template, raising=False)
+    response = client.post("/v1/chat/completions", json={
+        "messages": [{"role": "user", "content": "hi"}], "max_tokens": 2,
+    })
+    assert response.status_code == 200
+    assert response.json()["usage"]["prompt_tokens"] == 2
+
+
 def test_status(client):
     s = client.get("/mcfg/status").json()
     assert s["requests"] >= 1 and "config" in s
